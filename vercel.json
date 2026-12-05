@@ -1,4 +1,7 @@
 {
+  "git": {
+    "deploymentEnabled": false
+  },
   "outputDirectory": ".",
   "redirects": [
     { "source": "/kinetic-art", "destination": "/WebUI_KineticArt/index.html", "permanent": false },

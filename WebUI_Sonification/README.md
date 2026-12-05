@@ -29,6 +29,14 @@ BLE接続にはPC版ChromeまたはEdgeを使用してください。
 - HTTPS 環境または localhost
 - Android Sensor BLE アプリ
 
+## 統合元
+
+[WebUI_Sonification](https://github.com/tomorrow56/WebUI_Sonification)の
+最新コミット`c51ef5b`（2026-04-01）と、このディレクトリの`app.js`・
+`index.html`は完全一致しています。BLEバッファリングとエラー処理の改善を含みます。
+重複したデモは追加せず、Android Sensor BLEのWebUIサンプルとしてまとめています。
+公開先はGitHub Pagesで、Vercelでのデプロイは不要です。
+
 ## ローカル実行
 
 ```bash

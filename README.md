@@ -224,9 +224,9 @@ python3 -m http.server 8000 --bind 127.0.0.1
 Androidアプリの「開始」、WebUIの「デバイスに接続」、
 「受信開始」の順に操作してください。実機なしの場合はデモモードを使用できます。
 
-公開デモにはGitHub Pagesを使用します。
-既存のVercel設定は互換性のため保持していますが、公開先の案内は
-GitHub Pagesに統一しています。
+公開デモのデプロイ先はGitHub Pagesです。
+`vercel.json`の`git.deploymentEnabled: false`で、全ブランチの
+Vercel自動デプロイを停止しています。既存のデプロイは削除しません。
 
 ### GitHub Pages
 
@@ -249,6 +249,10 @@ Androidのビルド成果物やシンボリックリンクは公開対象に含�
 
 ### 統合元と重複の扱い
 
+- [WebUI_Sonification](https://github.com/tomorrow56/WebUI_Sonification):
+  最新コミット`c51ef5b`（2026-04-01）と比較し、既存の`app.js`と
+  `index.html`が完全一致することを確認しています。重複コピーは作成せず、
+  BLEバッファリング・エラー処理を含む既存実装とGitHub Pagesの公開URLを維持しています。
 - [WebUI_KineticArt](https://github.com/tomorrow56/WebUI_KineticArt):
   `f3c7c77`（2026-04-10）を取り込み。
   既存の`WebUI_KineticArt/app.js`と完全一致しているため、そのまま維持しています。
