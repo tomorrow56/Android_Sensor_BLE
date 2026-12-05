@@ -150,16 +150,18 @@ Androidスマートフォンの内部センサーの値を **Bluetooth Low Energ
 
 このプロジェクトには、5種類のWebUIサンプルが含まれています。
 
-| サンプル | 用途 | 起動ページ |
-|---|---|---|
-| WebUI | データ表示・CSVエクスポート | [開く](WebUI/index.html) |
-| WebUI_Cube | 3Dキューブによる姿勢表示 | [開く](WebUI_Cube/index.html) |
-| WebUI_Sonification | 波形表示・音響合成 | [開く](WebUI_Sonification/index.html) |
-| WebUI_KineticArt | センサー連動のジェネラティブアート | [開く](WebUI_KineticArt/index.html) |
-| WebUI_DigitalTwin | 3Dスマートフォン・環境ダッシュボード | [開く](WebUI_DigitalTwin/index.html) |
+**[公開デモ一覧を開く](https://tomorrow56.github.io/Android_Sensor_BLE/)**
 
-起動ページは、以下のローカルサーバーまたはHTTPSで配信して開いてください。
-GitHub上ではHTMLのソース表示になります。
+| サンプル | 用途 | 公開デモ（GitHub Pages） |
+|---|---|---|
+| WebUI | データ表示・CSVエクスポート | [開く](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI/) |
+| WebUI_Cube | 3Dキューブによる姿勢表示 | [開く](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_Cube/) |
+| WebUI_Sonification | 波形表示・音響合成 | [開く](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_Sonification/) |
+| WebUI_KineticArt | センサー連動のジェネラティブアート | [開く](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_KineticArt/) |
+| WebUI_DigitalTwin | 3Dスマートフォン・環境ダッシュボード | [開く](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_DigitalTwin/) |
+
+PCへのインストールは不要です。BLE接続にはAndroid側のアプリが必要です。
+ローカル実行の手順は下記を参照してください。
 
 ### WebUI - データ表示とCSVエクスポート
 
@@ -173,7 +175,7 @@ GitHub上ではHTMLのソース表示になります。
 
 IMUセンサーデータを3Dキューブで可視化するインタラクティブなWebアプリケーションです。
 
-- **デプロイURL**: https://android-sensor-ble.vercel.app/
+- **公開デモ**: https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_Cube/
 - **場所**: `WebUI_Cube/`
 - **機能**: 3Dキューブのリアルタイム姿勢表示、インタラクティブな視点操作
 - **技術**: Three.js、Web Bluetooth API
@@ -222,16 +224,16 @@ python3 -m http.server 8000 --bind 127.0.0.1
 Androidアプリの「開始」、WebUIの「デバイスに接続」、
 「受信開始」の順に操作してください。実機なしの場合はデモモードを使用できます。
 
-Vercelでは既存のトップページ（Cube）とルーティングを維持し、
-`/kinetic-art` と `/digital-twin` から各サンプルのHTMLへ転送します。
-相対パスのJavaScriptやThree.jsも同じディレクトリから読み込まれます。
-これらの設定の公開には、この変更を含むデプロイが必要です。
+公開デモにはGitHub Pagesを使用します。
+既存のVercel設定は互換性のため保持していますが、公開先の案内は
+GitHub Pagesに統一しています。
 
 ### GitHub Pages
 
 5種類とも静的Webアプリなので、GitHub Pagesで実行できます。
 [デモ一覧](https://tomorrow56.github.io/Android_Sensor_BLE/)から選択できます。
-GitHub ActionsでWebUIの5ディレクトリだけを公開用にまとめ、
+一覧ページのソースはルートの`index.html`です。
+GitHub Actionsで一覧ページとWebUIの5ディレクトリを公開用にまとめ、
 `.nojekyll`でJekyll処理を無効にして配信します。
 Androidのビルド成果物やシンボリックリンクは公開対象に含めません。
 
@@ -334,7 +336,8 @@ Android_Sensor_BLE/
 │   ├── app.js
 │   ├── three.min.js
 │   └── README.md
-├── vercel.json                                 # WebUI公開ルーティング
+├── index.html                                  # GitHub Pagesのデモ一覧
+├── vercel.json                                 # 既存Vercel用ルーティング
 ├── receive_ble_sensor_data.py                  # PC側BLEデータ受信スクリプト
 ├── receive_ble_sensor_data_m5.py               # PC側BLEデータ受信スクリプト (M5対応版)
 └── README.md

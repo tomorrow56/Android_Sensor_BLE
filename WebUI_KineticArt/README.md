@@ -2,6 +2,14 @@
 
 Android Sensor BLE のセンサーデータを WebGL (GLSL) シェーダーでリアルタイムに可視化するジェネラティブアートエンジン。
 
+## 公開デモ（GitHub Pages）
+
+- [KineticArtを開く](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_KineticArt/)
+- [すべてのデモを見る](https://tomorrow56.github.io/Android_Sensor_BLE/)
+
+BLE接続にはPC版ChromeまたはEdge、描画にはWebGLが必要です。
+実機なしの場合は「デモモードで起動」を選択してください。
+
 ## アートモード
 
 | モード | 内容 | 主要センサー |

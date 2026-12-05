@@ -2,6 +2,15 @@
 
 Web Bluetooth APIを使用してAndroidアプリのセンサーデータを受信するWebアプリケーションです。
 
+## 公開デモ（GitHub Pages）
+
+- [データ表示・CSVを開く](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI/)
+- [すべてのデモを見る](https://tomorrow56.github.io/Android_Sensor_BLE/)
+
+インストール不要で利用できます。BLE接続にはPC版ChromeまたはEdgeと、
+Android Sensor BLEアプリでの送信開始が必要です。
+SafariとFirefoxはWeb Bluetooth APIに対応していません。
+
 ## 概要
 
 このアプリケーションは、AndroidスマートフォンがBluetooth Low Energy (BLE) 経由で送信するセンサーデータをWebブラウザで直接受信・表示します。
@@ -24,9 +33,8 @@ Web Bluetooth APIは以下のブラウザでサポートされています：
 - **Chrome** (推奨)
 - **Edge** (Chromiumベース)
 - **Opera** (Chromiumベース)
-- **Safari** (iOS 14.5+、macOS Big Sur+)
 
-**注**: FirefoxはWeb Bluetooth APIをサポートしていません。
+**注**: SafariとFirefoxはWeb Bluetooth APIをサポートしていません。
 
 ### Androidアプリ要件
 

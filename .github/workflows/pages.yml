@@ -7,6 +7,7 @@ on:
       - 'WebUI/**'
       - 'WebUI_*/**'
       - '.nojekyll'
+      - 'index.html'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -28,23 +29,7 @@ jobs:
           mkdir _site
           cp -R WebUI WebUI_Cube WebUI_Sonification WebUI_KineticArt WebUI_DigitalTwin _site/
           cp .nojekyll _site/
-          cat > _site/index.html <<'HTML'
-          <!doctype html>
-          <html lang="ja">
-          <meta charset="utf-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1">
-          <title>Android Sensor BLE — WebUI samples</title>
-          <h1>Android Sensor BLE — WebUI samples</h1>
-          <p>BLE接続にはPC版ChromeまたはEdgeをご利用ください。</p>
-          <ul>
-            <li><a href="WebUI/">データ表示・CSV</a></li>
-            <li><a href="WebUI_Cube/">3Dキューブ</a></li>
-            <li><a href="WebUI_Sonification/">波形・音響合成</a></li>
-            <li><a href="WebUI_KineticArt/">KineticArt</a></li>
-            <li><a href="WebUI_DigitalTwin/">DigitalTwin</a></li>
-          </ul>
-          </html>
-          HTML
+          cp index.html _site/
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:
           path: _site

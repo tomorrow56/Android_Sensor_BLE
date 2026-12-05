@@ -2,6 +2,14 @@
 
 Android Sensor BLE アプリのセンサーデータを、Three.js で構築した 3D デジタルツインとしてリアルタイム可視化するデモです。
 
+## 公開デモ（GitHub Pages）
+
+- [DigitalTwinを開く](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_DigitalTwin/)
+- [すべてのデモを見る](https://tomorrow56.github.io/Android_Sensor_BLE/)
+
+BLE接続にはPC版ChromeまたはEdge、描画にはWebGLが必要です。
+実機なしでもデモモードで3Dモデルと環境変化を確認できます。
+
 ## 機能
 
 - **プロシージャル 3D スマートフォンモデル** — Three.js で構築した高品質なスマホ 3D モデル（外部ファイル不要）

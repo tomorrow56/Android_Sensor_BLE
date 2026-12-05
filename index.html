@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Androidのセンサーデータを、数値・立体・音・アートで体験する5つのWeb Bluetoothデモ。">
+  <meta name="theme-color" content="#f5f6f2">
+  <title>Android Sensor BLE — Sensor Playground</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #162b32;
+      --muted: #53666b;
+      --paper: #f5f6f2;
+      --line: #d8dfd8;
+      --accent: #176753;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.7;
+    }
+    a { color: inherit; text-underline-offset: 4px; }
+    a:focus-visible { outline: 3px solid #267bdb; outline-offset: 6px; }
+    .wrap { width: min(1160px, calc(100% - 64px)); margin: auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 20px;
+      padding: 25px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .brand { font-size: 15px; font-weight: 750; text-decoration: none; }
+    .brand span { color: var(--accent); margin-right: 10px; }
+    nav { display: flex; gap: 25px; font-size: 13px; }
+    nav a { text-decoration: none; }
+    nav a:hover, footer a:hover { color: var(--accent); }
+    .hero {
+      display: grid;
+      grid-template-columns: 1.3fr 1fr;
+      align-items: center;
+      gap: 32px;
+      padding: 65px 0 55px;
+    }
+    .eyebrow {
+      margin: 0 0 18px;
+      color: var(--accent);
+      font: 600 11px/1.5 ui-monospace, monospace;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+    }
+    h1 { margin: 0; font-size: clamp(40px, 5.7vw, 70px); line-height: 1.15; letter-spacing: -.05em; }
+    h1 span { color: var(--accent); }
+    .intro { max-width: 520px; margin: 23px 0; color: var(--muted); font-size: 15px; }
+    .button {
+      display: inline-flex;
+      gap: 24px;
+      align-items: center;
+      padding: 11px 20px;
+      border-radius: 7px;
+      background: var(--ink);
+      color: white;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 650;
+    }
+    .button:hover { background: var(--accent); }
+    .hero-art {
+      width: 100%;
+      max-height: 290px;
+      background-image: radial-gradient(#bacbc0 1px, transparent 1px);
+      background-size: 18px 18px;
+      border-radius: 50%;
+    }
+    .section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 22px; }
+    h2 { margin: 0; font-size: 24px; letter-spacing: -.03em; }
+    .section-head p { margin: 0; color: var(--muted); font: 11px ui-monospace, monospace; letter-spacing: .12em; }
+    .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 20px; }
+    .card {
+      grid-column: span 2;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      text-decoration: none;
+      transition: transform .2s, box-shadow .2s, border-color .2s;
+    }
+    .card:nth-child(n+4) { grid-column: span 3; }
+    .card:hover { transform: translateY(-5px); border-color: #7ca797; box-shadow: 0 12px 30px #162b3210; }
+    .visual { position: relative; height: 168px; overflow: hidden; display: grid; place-items: center; }
+    .visual svg { width: 100%; height: 100%; }
+    .number { position: absolute; top: 14px; left: 17px; font: 11px ui-monospace, monospace; opacity: .6; }
+    .data { background: #e9f0e9; color: #285c48; }
+    .cube { background: #e9edf8; color: #4f60a2; }
+    .sound { background: #f7eee0; color: #a4692b; }
+    .art { background: #172d35; color: #94e6bc; }
+    .twin { background: #e8f0f0; color: #32666c; }
+    .content { display: flex; flex-direction: column; flex: 1; padding: 23px; }
+    .tag { color: var(--muted); font: 10px ui-monospace, monospace; letter-spacing: .1em; }
+    h3 { margin: 7px 0 10px; font-size: 21px; line-height: 1.4; }
+    .content p { margin: 0 0 20px; color: var(--muted); font-size: 13px; }
+    .card-footer { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .badge { padding: 3px 8px; border-radius: 4px; background: #eef3ed; color: #32604f; font-size: 10px; }
+    .badge.device { background: #f1f2f4; color: #53616a; }
+    .open { font-size: 12px; font-weight: 700; }
+    .guide { margin: 52px 0 0; padding: 30px; background: #eaf0e8; border: 1px solid #d7e1d3; border-radius: 14px; }
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin: 24px 0; padding: 0; list-style: none; counter-reset: steps; }
+    .steps li { counter-increment: steps; font-size: 13px; color: var(--muted); }
+    .steps li::before { content: "0" counter(steps); display: block; color: var(--accent); font: 12px ui-monospace, monospace; margin-bottom: 8px; }
+    .steps strong { display: block; color: var(--ink); margin-bottom: 5px; font-size: 15px; }
+    .note { margin: 0; padding-top: 18px; border-top: 1px solid #cedbca; font-size: 12px; color: #41564c; }
+    footer { display: flex; justify-content: space-between; gap: 16px; padding: 30px 0; color: var(--muted); font-size: 11px; }
+    @media (max-width: 850px) {
+      .hero { grid-template-columns: 1fr; padding: 45px 0; }
+      .hero-art { display: none; }
+      .card, .card:nth-child(n+4) { grid-column: span 3; }
+      .card:last-child { grid-column: span 6; }
+    }
+    @media (max-width: 560px) {
+      .wrap { width: calc(100% - 36px); }
+      header { align-items: flex-start; flex-direction: column; gap: 10px; padding: 20px 0; }
+      nav { gap: 20px; }
+      .hero { padding: 35px 0; }
+      .section-head { align-items: flex-start; flex-direction: column; gap: 6px; }
+      .card, .card:nth-child(n+4) { grid-column: span 6; }
+      .steps { grid-template-columns: 1fr; gap: 20px; }
+      .guide { padding: 23px; margin-top: 32px; }
+      footer { flex-direction: column; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .card { transition: none; }
+      .card:hover { transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="./"><span aria-hidden="true">◈</span>Android Sensor BLE</a>
+      <nav aria-label="メインナビゲーション">
+        <a href="#demos">デモ一覧</a>
+        <a href="#getting-started">使い方</a>
+        <a href="https://github.com/tomorrow56/Android_Sensor_BLE">GitHub ↗</a>
+      </nav>
+    </header>
+    <main>
+      <section class="hero" aria-labelledby="hero-title">
+        <div>
+          <p class="eyebrow">Sensor Playground / Web Bluetooth</p>
+          <h1 id="hero-title">スマートフォンの動きを、<br><span>新しい表現に。</span></h1>
+          <p class="intro">傾ける、振る、光をあてる。Androidのセンサーデータが、
+            数値から立体、音、アートへと変わる。ブラウザで体験する5つの実験。</p>
+          <a class="button" href="#demos">デモを選ぶ <span aria-hidden="true">↓</span></a>
+        </div>
+        <svg class="hero-art" viewBox="0 0 420 300" aria-hidden="true">
+          <g fill="none" stroke="#a4bfb0">
+            <ellipse cx="210" cy="150" rx="170" ry="65" transform="rotate(-25 210 150)"/>
+            <ellipse cx="210" cy="150" rx="150" ry="100" transform="rotate(30 210 150)"/>
+            <circle cx="210" cy="150" r="115" stroke-dasharray="3 8"/>
+          </g>
+          <g transform="translate(164 56) rotate(12 46 94)">
+            <rect width="92" height="188" rx="17" fill="#183d34"/>
+            <rect x="6" y="7" width="80" height="174" rx="12" fill="#e4eee3"/>
+            <rect x="30" y="13" width="32" height="5" rx="3" fill="#183d34"/>
+            <path d="M12 103h12l9-30 13 58 12-46 9 18h13" fill="none" stroke="#27765a" stroke-width="3"/>
+            <text x="18" y="153" fill="#37634e" font-family="monospace" font-size="9">SENSOR / LIVE</text>
+          </g>
+          <circle cx="62" cy="186" r="8" fill="#5a9270"/>
+          <circle cx="348" cy="91" r="6" fill="#c9a16b"/>
+          <circle cx="313" cy="242" r="5" fill="#7188b3"/>
+          <text x="30" y="231" fill="#506b5c" font-family="monospace" font-size="10">X / Y / Z</text>
+          <text x="307" y="48" fill="#506b5c" font-family="monospace" font-size="10">BLE → WEB</text>
+        </svg>
+      </section>
+      <section id="demos" aria-labelledby="demos-title">
+        <div class="section-head">
+          <h2 id="demos-title">何を、見てみる？</h2>
+          <p>05 EXPERIMENTS · NO INSTALL REQUIRED ON PC</p>
+        </div>
+        <div class="grid">
+          <a class="card" href="WebUI/">
+            <div class="visual data"><span class="number">01 / DATA</span>
+              <svg viewBox="0 0 340 168" aria-hidden="true">
+                <g fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="60" y="42" width="220" height="96" rx="7" opacity=".4"/>
+                  <path d="M79 109h20l12-20 13 32 18-55 17 43h21l13-17 15 26 18-37 15 28h20"/>
+                  <path d="M80 60h45m-45 10h25m110-10h44" opacity=".35"/>
+                </g>
+              </svg>
+            </div>
+            <div class="content"><span class="tag">MONITOR & EXPORT</span>
+              <h3>データを、とらえる。</h3>
+              <p>センサーの値をリアルタイムで確認。記録したデータはCSVで持ち帰れます。</p>
+              <div class="card-footer"><span class="badge device">BLEデバイスが必要</span><span class="open">データ表示・CSV ↗</span></div>
+            </div>
+          </a>
+          <a class="card" href="WebUI_Cube/">
+            <div class="visual cube"><span class="number">02 / MOTION</span>
+              <svg viewBox="0 0 340 168" aria-hidden="true">
+                <path d="m170 30 65 35v65l-65 30-65-35V65Z" transform="translate(0 -8)" fill="#7584bd" fill-opacity=".15" stroke="currentColor" stroke-width="2"/>
+                <path d="m105 57 65 35 65-35m-65 35v60m-43-7 86-107" fill="none" stroke="currentColor" stroke-width="2"/>
+              </svg>
+            </div>
+            <div class="content"><span class="tag">3D ORIENTATION</span>
+              <h3>傾きを、立体に。</h3>
+              <p>手の中のスマートフォンとキューブが連動。姿勢の変化をシンプルに可視化します。</p>
+              <div class="card-footer"><span class="badge device">BLEデバイスが必要</span><span class="open">3Dキューブ ↗</span></div>
+            </div>
+          </a>
+          <a class="card" href="WebUI_Sonification/">
+            <div class="visual sound"><span class="number">03 / SOUND</span>
+              <svg viewBox="0 0 340 168" aria-hidden="true">
+                <path d="M60 85h12m8-16v32m16-46v60m16-78v96m16-57v54m16-77v100m16-56v20m16-46v72m16-91v110m16-88v66m16-47v28m16-40v54m16-35v18m16-10h12" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <div class="content"><span class="tag">DATA SONIFICATION</span>
+              <h3>動きを、聴く。</h3>
+              <p>加速度やジャイロの変化が波形と音に。センサーデータを耳でも体験できます。</p>
+              <div class="card-footer"><span class="badge">実機なしデモあり</span><span class="open">Sonification ↗</span></div>
+            </div>
+          </a>
+          <a class="card" href="WebUI_KineticArt/">
+            <div class="visual art"><span class="number">04 / GENERATIVE</span>
+              <svg viewBox="0 0 540 168" aria-hidden="true">
+                <g fill="none" stroke="currentColor" stroke-width="1.5">
+                  <ellipse cx="270" cy="85" rx="150" ry="30" transform="rotate(-20 270 85)"/>
+                  <ellipse cx="270" cy="85" rx="140" ry="40" transform="rotate(20 270 85)"/>
+                  <ellipse cx="270" cy="85" rx="120" ry="48" transform="rotate(-40 270 85)"/>
+                  <ellipse cx="270" cy="85" rx="130" ry="44" transform="rotate(40 270 85)"/>
+                  <ellipse cx="270" cy="85" rx="105" ry="60" transform="rotate(70 270 85)"/>
+                  <ellipse cx="270" cy="85" rx="105" ry="60" transform="rotate(-70 270 85)"/>
+                </g>
+              </svg>
+            </div>
+            <div class="content"><span class="tag">WEBGL GENERATIVE ART</span>
+              <h3>センサーで、描く。</h3>
+              <p>流れるフィールド、反応拡散、リサジュー曲線、磁場。
+                4つのアートモードが、あなたの動きに反応します。</p>
+              <div class="card-footer"><span class="badge">実機なしデモあり</span><span class="open">KineticArt ↗</span></div>
+            </div>
+          </a>
+          <a class="card" href="WebUI_DigitalTwin/">
+            <div class="visual twin"><span class="number">05 / DIGITAL TWIN</span>
+              <svg viewBox="0 0 540 168" aria-hidden="true">
+                <g fill="none" stroke="currentColor">
+                  <ellipse cx="270" cy="132" rx="112" ry="18" opacity=".3"/>
+                  <ellipse cx="270" cy="132" rx="80" ry="11" opacity=".3"/>
+                  <rect x="239" y="23" width="62" height="114" rx="9" stroke-width="2" transform="rotate(12 270 80)"/>
+                  <path d="m252 65 32 7m-34 6 30 6m-32 7 22 5M184 60h30m-15-15v30m121 17 18 18m0-18-18 18" stroke-width="2"/>
+                  <circle cx="350" cy="52" r="11" opacity=".5"/>
+                </g>
+              </svg>
+            </div>
+            <div class="content"><span class="tag">3D ENVIRONMENT DASHBOARD</span>
+              <h3>現実を、もうひとつ。</h3>
+              <p>スマートフォンの姿勢を3Dモデルに同期。
+                周囲の明るさや磁場も、仮想空間の表情に変わります。</p>
+              <div class="card-footer"><span class="badge">実機なしデモあり</span><span class="open">DigitalTwin ↗</span></div>
+            </div>
+          </a>
+        </div>
+      </section>
+      <section class="guide" id="getting-started" aria-labelledby="guide-title">
+        <h2 id="guide-title">はじめるまで、3ステップ。</h2>
+        <ol class="steps">
+          <li><strong>Androidで送信を開始</strong>Android Sensor BLEアプリを起動し、「開始」でセンサーの配信を始めます。</li>
+          <li><strong>ブラウザから接続</strong>デモを開き「デバイスに接続」。表示されたAndroidデバイスを選択します。</li>
+          <li><strong>受信して、動かす</strong>「受信開始」を押して、スマートフォンを傾けたり動かしたりしてみてください。</li>
+        </ol>
+        <p class="note">BLE接続にはPC版Chrome / EdgeとBluetoothの利用許可が必要です。
+          Safari / FirefoxはWeb Bluetooth非対応です。実機がない場合は、
+          Sonification・KineticArt・DigitalTwinのデモモードで体験できます。
+          3D・アートの描画にはWebGL、音の再生には画面上での有効化操作が必要です。</p>
+      </section>
+    </main>
+    <footer>
+      <span>Android Sensor BLE / Open-source sensor experiments</span>
+      <a href="https://github.com/tomorrow56/Android_Sensor_BLE">ソースコード・アプリの導入方法 ↗</a>
+    </footer>
+  </div>
+</body>
+</html>

@@ -2,7 +2,14 @@
 
 Web Bluetooth APIを使用してAndroidアプリのIMUセンサーデータを受信し、3Dキューブで可視化するWebアプリケーションです。
 
-**デプロイURL**: https://android-sensor-ble.vercel.app/
+## 公開デモ（GitHub Pages）
+
+- [3Dキューブを開く](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_Cube/)
+- [すべてのデモを見る](https://tomorrow56.github.io/Android_Sensor_BLE/)
+
+BLE接続にはPC版ChromeまたはEdgeを使用してください。
+SafariとFirefoxはWeb Bluetooth APIに対応していません。
+Three.jsをCDNから取得するため、外部ネットワークへの接続が必要です。
 
 ## 概要
 

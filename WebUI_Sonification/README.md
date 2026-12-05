@@ -2,9 +2,13 @@
 
 Web Bluetooth API + Canvas 2D + Web Audio API を使用して、Android BLE センサーデータを**波形**と**音**でリアルタイムに可視化するWebアプリケーションです。
 
-## デプロイURL
+## 公開デモ（GitHub Pages）
 
-> [https://android-sensor-ble.vercel.app/sonification/](https://web-ui-sonification-i85vafbyv-tomorrow56s-projects.vercel.app/)
+- [波形・音響合成を開く](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_Sonification/)
+- [すべてのデモを見る](https://tomorrow56.github.io/Android_Sensor_BLE/)
+
+BLE接続にはPC版ChromeまたはEdgeを使用してください。
+実機なしでもデモモードを利用できます。音は画面の操作で有効にしてください。
 
 ## 主な機能
 
