@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8"><title>WebGL Test</title></head>
+<body style="background:#000;color:#0f0;font-family:monospace;padding:20px;">
+<h2>WebGL Test</h2>
+<canvas id="c" width="400" height="300" style="border:1px solid #0f0"></canvas>
+<pre id="log"></pre>
+<script>
+const log = document.getElementById('log');
+function print(msg) { log.textContent += msg + '\n'; }
+
+const c = document.getElementById('c');
+const gl = c.getContext('webgl') || c.getContext('experimental-webgl');
+if (!gl) { print('ERROR: WebGL not supported'); }
+else {
+  print('WebGL OK: ' + gl.getParameter(gl.VERSION));
+  print('Renderer: ' + gl.getParameter(gl.RENDERER));
+  print('Vendor: ' + gl.getParameter(gl.VENDOR));
+  
+  // シンプルな赤い三角形を描画
+  const vs = gl.createShader(gl.VERTEX_SHADER);
+  gl.shaderSource(vs, 'attribute vec2 p; void main(){ gl_Position=vec4(p,0,1); }');
+  gl.compileShader(vs);
+  
+  const fs = gl.createShader(gl.FRAGMENT_SHADER);
+  gl.shaderSource(fs, 'precision mediump float; void main(){ gl_FragColor=vec4(0,1,0.8,1); }');
+  gl.compileShader(fs);
+  
+  const prog = gl.createProgram();
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+  
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0,0.5, -0.5,-0.5, 0.5,-0.5]), gl.STATIC_DRAW);
+  
+  const loc = gl.getAttribLocation(prog, 'p');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  
+  gl.clearColor(0,0,0,1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  print('Triangle drawn!');
+}
+</script>
+</body>
+</html>

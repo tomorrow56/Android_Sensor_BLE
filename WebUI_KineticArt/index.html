@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KINETIC ART — Android Sensor BLE</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #000;
+      --accent: #00ffcc;
+      --accent2: #ff3366;
+      --accent3: #ffcc00;
+      --text: #e0e0e0;
+      --panel-bg: rgba(0,0,0,0.75);
+      --border: rgba(0,255,204,0.25);
+    }
+
+    html, body {
+      width: 100%; height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Courier New', Courier, monospace;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* ─── メインキャンバス ─── */
+    #glCanvas {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      display: block;
+    }
+
+    /* ─── HUD オーバーレイ ─── */
+    #hud {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    /* ─── 左上：センサー値パネル ─── */
+    #sensor-panel {
+      position: absolute;
+      top: 16px; left: 16px;
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 16px;
+      min-width: 200px;
+      backdrop-filter: blur(8px);
+      pointer-events: auto;
+    }
+    #sensor-panel h3 {
+      font-size: 10px;
+      letter-spacing: 3px;
+      color: var(--accent);
+      text-transform: uppercase;
+      margin-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+    }
+    .sensor-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin: 4px 0;
+      font-size: 11px;
+    }
+    .sensor-label { color: #888; letter-spacing: 1px; }
+    .sensor-value { color: var(--accent); font-weight: bold; font-size: 12px; }
+    .sensor-bar-wrap {
+      width: 100%;
+      height: 2px;
+      background: rgba(255,255,255,0.08);
+      border-radius: 1px;
+      margin: 2px 0 6px;
+      overflow: hidden;
+    }
+    .sensor-bar {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 1px;
+      transition: width 0.1s ease;
+    }
+
+    /* ─── 右上：コントロールパネル ─── */
+    #control-panel {
+      position: absolute;
+      top: 16px; right: 16px;
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 16px;
+      min-width: 180px;
+      backdrop-filter: blur(8px);
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    #control-panel h3 {
+      font-size: 10px;
+      letter-spacing: 3px;
+      color: var(--accent);
+      text-transform: uppercase;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+    }
+
+    /* ─── ボタン ─── */
+    .btn {
+      background: transparent;
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      font-family: inherit;
+      font-size: 11px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      padding: 7px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s, box-shadow 0.2s;
+      pointer-events: auto;
+    }
+    .btn:hover {
+      background: var(--accent);
+      color: #000;
+      box-shadow: 0 0 12px var(--accent);
+    }
+    .btn:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+    .btn.active {
+      background: var(--accent);
+      color: #000;
+    }
+    .btn.danger {
+      border-color: var(--accent2);
+      color: var(--accent2);
+    }
+    .btn.danger:hover {
+      background: var(--accent2);
+      color: #fff;
+      box-shadow: 0 0 12px var(--accent2);
+    }
+
+    /* ─── モード選択 ─── */
+    #mode-panel {
+      position: absolute;
+      bottom: 16px; left: 16px;
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 16px;
+      backdrop-filter: blur(8px);
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    #mode-panel h3 {
+      font-size: 10px;
+      letter-spacing: 3px;
+      color: var(--accent);
+      text-transform: uppercase;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+      margin-bottom: 2px;
+    }
+    .mode-btn {
+      background: transparent;
+      border: 1px solid rgba(0,255,204,0.3);
+      color: #888;
+      font-family: inherit;
+      font-size: 10px;
+      letter-spacing: 1px;
+      padding: 5px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-align: left;
+    }
+    .mode-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .mode-btn.active {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(0,255,204,0.08);
+    }
+
+    /* ─── 右下：ステータス ─── */
+    #status-panel {
+      position: absolute;
+      bottom: 16px; right: 16px;
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      backdrop-filter: blur(8px);
+      pointer-events: none;
+      font-size: 10px;
+      color: #555;
+      letter-spacing: 1px;
+      text-align: right;
+    }
+    #status-panel .status-line { margin: 2px 0; }
+    #status-panel .status-line span { color: var(--accent); }
+
+    /* ─── イベントフラッシュ ─── */
+    #event-flash {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: clamp(32px, 8vw, 96px);
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      text-shadow: 0 0 40px var(--accent), 0 0 80px var(--accent);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.05s;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    /* ─── アイドルオーバーレイ ─── */
+    #idle-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.92);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      backdrop-filter: blur(4px);
+    }
+    #idle-overlay h1 {
+      font-size: clamp(24px, 5vw, 56px);
+      font-weight: 900;
+      letter-spacing: 0.15em;
+      color: var(--accent);
+      text-shadow: 0 0 30px var(--accent);
+      margin-bottom: 8px;
+    }
+    #idle-overlay .subtitle {
+      font-size: 12px;
+      letter-spacing: 3px;
+      color: #555;
+      margin-bottom: 40px;
+    }
+    .idle-steps {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 36px;
+      max-width: 400px;
+      width: 90%;
+    }
+    .idle-step {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      font-size: 12px;
+      color: #888;
+      letter-spacing: 1px;
+    }
+    .idle-step .step-num {
+      width: 22px; height: 22px;
+      border: 1px solid var(--accent);
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    .idle-overlay-btns {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .idle-btn {
+      background: transparent;
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      font-family: inherit;
+      font-size: 12px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      padding: 12px 28px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .idle-btn:hover {
+      background: var(--accent);
+      color: #000;
+      box-shadow: 0 0 20px var(--accent);
+    }
+    .idle-btn.secondary {
+      border-color: #444;
+      color: #666;
+    }
+    .idle-btn.secondary:hover {
+      border-color: #888;
+      color: #aaa;
+      background: transparent;
+      box-shadow: none;
+    }
+
+    /* ─── スキャンラインエフェクト ─── */
+    #scanlines {
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.03) 2px,
+        rgba(0,0,0,0.03) 4px
+      );
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    /* ─── レスポンシブ ─── */
+    @media (max-width: 600px) {
+      #sensor-panel { min-width: 160px; }
+      #control-panel { min-width: 140px; }
+      #mode-panel { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- スキャンライン -->
+<div id="scanlines"></div>
+
+<!-- WebGLキャンバス -->
+<canvas id="glCanvas"></canvas>
+
+<!-- イベントフラッシュテキスト -->
+<div id="hud">
+  <div id="event-flash">IMPACT</div>
+
+  <!-- 左上：センサー値 -->
+  <div id="sensor-panel">
+    <h3>Sensor Data</h3>
+    <div class="sensor-row">
+      <span class="sensor-label">ACCEL</span>
+      <span class="sensor-value" id="val-accel">0.00</span>
+    </div>
+    <div class="sensor-bar-wrap"><div class="sensor-bar" id="bar-accel" style="width:0%"></div></div>
+    <div class="sensor-row">
+      <span class="sensor-label">GYRO</span>
+      <span class="sensor-value" id="val-gyro">0.00</span>
+    </div>
+    <div class="sensor-bar-wrap"><div class="sensor-bar" id="bar-gyro" style="width:0%;background:#ff3366"></div></div>
+    <div class="sensor-row">
+      <span class="sensor-label">MAG</span>
+      <span class="sensor-value" id="val-mag">0.00</span>
+    </div>
+    <div class="sensor-bar-wrap"><div class="sensor-bar" id="bar-mag" style="width:0%;background:#ffcc00"></div></div>
+    <div class="sensor-row">
+      <span class="sensor-label">LIGHT</span>
+      <span class="sensor-value" id="val-light">0</span>
+    </div>
+    <div class="sensor-bar-wrap"><div class="sensor-bar" id="bar-light" style="width:0%;background:#88aaff"></div></div>
+    <div class="sensor-row">
+      <span class="sensor-label">IMPACT</span>
+      <span class="sensor-value" id="val-impact" style="color:#ff3366">0</span>
+    </div>
+  </div>
+
+  <!-- 右上：コントロール -->
+  <div id="control-panel">
+    <h3>Control</h3>
+    <button class="btn" id="connectBtn">Connect</button>
+    <button class="btn" id="startBtn" disabled>Start</button>
+    <button class="btn danger" id="disconnectBtn" disabled>Disconnect</button>
+  </div>
+
+  <!-- 左下：モード選択 -->
+  <div id="mode-panel">
+    <h3>Art Mode</h3>
+    <button class="mode-btn active" data-mode="0">Flow Field</button>
+    <button class="mode-btn" data-mode="1">Reaction Diffusion</button>
+    <button class="mode-btn" data-mode="2">Lissajous Web</button>
+    <button class="mode-btn" data-mode="3">Magnetic Field</button>
+  </div>
+
+  <!-- 右下：ステータス -->
+  <div id="status-panel">
+    <div class="status-line">STATUS: <span id="st-conn">IDLE</span></div>
+    <div class="status-line">PACKETS: <span id="st-pkts">0</span></div>
+    <div class="status-line">FPS: <span id="st-fps">--</span></div>
+    <div class="status-line">MODE: <span id="st-mode">FLOW FIELD</span></div>
+  </div>
+</div>
+
+<!-- アイドルオーバーレイ -->
+<div id="idle-overlay">
+  <h1>KINETIC ART</h1>
+  <div class="subtitle">Android Sensor BLE — Generative Art Engine</div>
+  <div class="idle-steps">
+    <div class="idle-step">
+      <div class="step-num">1</div>
+      <div>Androidアプリを起動し <strong>「Start」</strong> を押してBLE配信を開始</div>
+    </div>
+    <div class="idle-step">
+      <div class="step-num">2</div>
+      <div>「デバイスに接続」でスマートフォンとペアリング</div>
+    </div>
+    <div class="idle-step">
+      <div class="step-num">3</div>
+      <div>「受信開始」でセンサーデータを受信、アートが動き出す</div>
+    </div>
+  </div>
+  <div class="idle-overlay-btns">
+    <button class="idle-btn" id="overlayConnectBtn">デバイスに接続</button>
+    <button class="idle-btn secondary" id="overlayDemoBtn">デモモードで起動</button>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

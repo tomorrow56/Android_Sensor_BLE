@@ -1,5 +1,11 @@
 {
   "outputDirectory": ".",
+  "redirects": [
+    { "source": "/kinetic-art", "destination": "/WebUI_KineticArt/index.html", "permanent": false },
+    { "source": "/kinetic-art/", "destination": "/WebUI_KineticArt/index.html", "permanent": false },
+    { "source": "/digital-twin", "destination": "/WebUI_DigitalTwin/index.html", "permanent": false },
+    { "source": "/digital-twin/", "destination": "/WebUI_DigitalTwin/index.html", "permanent": false }
+  ],
   "rewrites": [
     { "source": "/sonification",   "destination": "/WebUI_Sonification/index.html" },
     { "source": "/sonification/",  "destination": "/WebUI_Sonification/index.html" },

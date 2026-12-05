@@ -148,7 +148,18 @@ Androidスマートフォンの内部センサーの値を **Bluetooth Low Energ
 
 ## Web可視化デモ
 
-このプロジェクトには、2種類のWeb可視化デモが含まれています。
+このプロジェクトには、5種類のWebUIサンプルが含まれています。
+
+| サンプル | 用途 | 起動ページ |
+|---|---|---|
+| WebUI | データ表示・CSVエクスポート | [開く](WebUI/index.html) |
+| WebUI_Cube | 3Dキューブによる姿勢表示 | [開く](WebUI_Cube/index.html) |
+| WebUI_Sonification | 波形表示・音響合成 | [開く](WebUI_Sonification/index.html) |
+| WebUI_KineticArt | センサー連動のジェネラティブアート | [開く](WebUI_KineticArt/index.html) |
+| WebUI_DigitalTwin | 3Dスマートフォン・環境ダッシュボード | [開く](WebUI_DigitalTwin/index.html) |
+
+起動ページは、以下のローカルサーバーまたはHTTPSで配信して開いてください。
+GitHub上ではHTMLのソース表示になります。
 
 ### WebUI - データ表示とCSVエクスポート
 
@@ -168,7 +179,80 @@ IMUセンサーデータを3Dキューブで可視化するインタラクティ
 - **技術**: Three.js、Web Bluetooth API
 - **詳細**: [WebUI_Cube/README.md](WebUI_Cube/README.md)
 
-両方のデモアプリケーションは、Web Bluetooth APIを使用してブラウザから直接Androidデバイスに接続できます。Chrome、Edge、Operaなどのブラウザでご利用いただけます。
+### WebUI_Sonification - 波形表示と音響合成
+
+センサーデータをCanvas 2Dの波形とWeb Audio APIの音で表現します。
+
+- **場所**: `WebUI_Sonification/`
+- **機能**: 4チャンネル波形、ベクトルレーダー、音響合成、デモモード
+- **詳細**: [WebUI_Sonification/README.md](WebUI_Sonification/README.md)
+
+### WebUI_KineticArt - ジェネラティブアート
+
+加速度・ジャイロ・磁気・照度の値をWebGLシェーダーに反映します。
+
+- **場所**: `WebUI_KineticArt/`
+- **機能**: Flow Field、Reaction Diffusion、Lissajous Web、Magnetic Field
+- **補助機能**: BLEデバイスなしのデモモード、`test.html`によるWebGL確認
+- **詳細**: [WebUI_KineticArt/README.md](WebUI_KineticArt/README.md)
+
+### WebUI_DigitalTwin - 3Dデジタルツイン
+
+スマートフォンの姿勢と周囲の環境を3Dモデルに反映します。
+
+- **場所**: `WebUI_DigitalTwin/`
+- **機能**: 姿勢同期、照度連動の環境変化、磁場パーティクル、GPS表示
+- **補助機能**: BLEデバイスなしのデモモード、同梱Three.jsによる描画
+- **詳細**: [WebUI_DigitalTwin/README.md](WebUI_DigitalTwin/README.md)
+
+### 共通の実行方法
+
+各サンプルはWeb Bluetooth APIでAndroidデバイスに直接接続します。
+PCのChromeまたはEdgeを使用してください。SafariとFirefoxは対象外です。
+BLE接続にはHTTPSまたはlocalhost、およびBluetoothの利用許可が必要です。
+
+リポジトリのルートでサーバーを起動します。
+
+```bash
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+ブラウザで `http://localhost:8000/WebUI_KineticArt/` または
+`http://localhost:8000/WebUI_DigitalTwin/` を開きます。
+Androidアプリの「開始」、WebUIの「デバイスに接続」、
+「受信開始」の順に操作してください。実機なしの場合はデモモードを使用できます。
+
+Vercelでは既存のトップページ（Cube）とルーティングを維持し、
+`/kinetic-art` と `/digital-twin` から各サンプルのHTMLへ転送します。
+相対パスのJavaScriptやThree.jsも同じディレクトリから読み込まれます。
+これらの設定の公開には、この変更を含むデプロイが必要です。
+
+### GitHub Pages
+
+5種類とも静的Webアプリなので、GitHub Pagesで実行できます。
+`.nojekyll`でJekyll処理を無効にして、そのまま配信します。
+
+- [データ表示・CSV](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI/)
+- [3Dキューブ](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_Cube/)
+- [波形・音響合成](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_Sonification/)
+- [KineticArt](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_KineticArt/)
+- [DigitalTwin](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_DigitalTwin/)
+
+`vercel.json`の短縮URLはGitHub Pagesでは適用されません。
+上記のディレクトリURLを使用してください。CubeのThree.jsはCDNから読み込むため、
+外部ネットワークへの接続が必要です。BLEのブラウザ要件は共通です。
+
+### 統合元と重複の扱い
+
+- [WebUI_KineticArt](https://github.com/tomorrow56/WebUI_KineticArt):
+  `f3c7c77`（2026-04-10）を取り込み。
+  既存の`WebUI_KineticArt/app.js`と完全一致しているため、そのまま維持しています。
+  既存実装のJSON受信修正（`lastIndexOf('}')`）も保持しています。
+- [WebUI_DigitalTwin](https://github.com/tomorrow56/WebUI_DigitalTwin):
+  `de8ba40`（2026-04-05）を取り込み。描画に必要な`three.min.js`も同梱しています。
+
+既存のWebUI、Cube、Sonificationは別の用途のサンプルとして残しています。
+統合元リポジトリの内容は変更していません。
 
 ## M5Stack対応
 
@@ -233,6 +317,21 @@ Android_Sensor_BLE/
 │   ├── index.html
 │   ├── app.js
 │   └── README.md
+├── WebUI_Sonification/                         # 波形・音響合成デモ
+│   ├── index.html
+│   ├── app.js
+│   └── README.md
+├── WebUI_KineticArt/                           # ジェネラティブアート
+│   ├── index.html
+│   ├── app.js
+│   ├── test.html
+│   └── README.md
+├── WebUI_DigitalTwin/                          # 3Dデジタルツイン
+│   ├── index.html
+│   ├── app.js
+│   ├── three.min.js
+│   └── README.md
+├── vercel.json                                 # WebUI公開ルーティング
 ├── receive_ble_sensor_data.py                  # PC側BLEデータ受信スクリプト
 ├── receive_ble_sensor_data_m5.py               # PC側BLEデータ受信スクリプト (M5対応版)
 └── README.md

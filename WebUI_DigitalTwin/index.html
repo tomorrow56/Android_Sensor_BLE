@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Digital Twin — Android BLE Sensor</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #080810;
+      --surface:  #0f0f1a;
+      --border:   rgba(100,180,255,0.12);
+      --text:     #c8d8f0;
+      --muted:    #4a5a7a;
+      --accent:   #00d4ff;
+      --accent2:  #7c6af7;
+      --accent3:  #f06292;
+      --accent4:  #66bb6a;
+      --accent5:  #ffa726;
+      --glow:     rgba(0,212,255,0.15);
+      --radius:   12px;
+      --mono:     'JetBrains Mono','Fira Code','Courier New',monospace;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      overflow: hidden;
+    }
+
+    /* ── Layout ── */
+    .app {
+      display: grid;
+      grid-template-rows: 52px 1fr 44px;
+      height: 100vh;
+      padding: 10px;
+      gap: 8px;
+    }
+
+    /* ── Header ── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 0 16px;
+      gap: 10px;
+    }
+
+    .header-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .header-title h1 {
+      font-size: 0.95rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      text-transform: uppercase;
+    }
+
+    .header-title p {
+      font-size: 0.68rem;
+      color: var(--muted);
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      border: 1px solid transparent;
+    }
+    .pill-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+    }
+    .pill.disconnected { background: rgba(255,80,80,0.12); border-color: rgba(255,80,80,0.3); color: #ff8080; }
+    .pill.disconnected .pill-dot { background: #ff5050; }
+    .pill.connected    { background: rgba(0,212,255,0.12); border-color: rgba(0,212,255,0.3); color: var(--accent); }
+    .pill.connected    .pill-dot { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+    .pill.receiving    { background: rgba(102,187,106,0.12); border-color: rgba(102,187,106,0.3); color: var(--accent4); }
+    .pill.receiving    .pill-dot { background: var(--accent4); box-shadow: 0 0 6px var(--accent4); animation: blink 1s ease-in-out infinite; }
+
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.04);
+      color: var(--text);
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { background: rgba(255,255,255,0.09); border-color: var(--accent); color: var(--accent); }
+    .btn:disabled { opacity: 0.3; cursor: not-allowed; }
+    .btn-connect  { border-color: rgba(0,212,255,0.4); color: var(--accent); }
+    .btn-connect:hover:not(:disabled) { background: rgba(0,212,255,0.12); }
+    .btn-start    { border-color: rgba(102,187,106,0.4); color: var(--accent4); }
+    .btn-start:hover:not(:disabled) { background: rgba(102,187,106,0.12); }
+    .btn-stop     { border-color: rgba(255,167,38,0.4); color: var(--accent5); }
+    .btn-demo     { border-color: rgba(124,106,247,0.4); color: var(--accent2); }
+
+    /* ── Main ── */
+    .main {
+      display: grid;
+      grid-template-columns: 1fr 280px;
+      gap: 8px;
+      min-height: 0;
+    }
+
+    /* ── 3D Viewport ── */
+    .viewport-wrap {
+      position: relative;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    #canvas3d {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* HUD overlays */
+    .hud-corner {
+      position: absolute;
+      font-size: 0.62rem;
+      font-family: var(--mono);
+      color: rgba(0,212,255,0.6);
+      pointer-events: none;
+    }
+    .hud-tl { top: 12px; left: 14px; }
+    .hud-tr { top: 12px; right: 14px; text-align: right; }
+    .hud-bl { bottom: 12px; left: 14px; }
+    .hud-br { bottom: 12px; right: 14px; text-align: right; }
+
+    .hud-line { line-height: 1.7; }
+    .hud-val  { color: var(--accent); }
+
+    /* Corner brackets */
+    .corner-bracket {
+      position: absolute;
+      width: 20px; height: 20px;
+      pointer-events: none;
+    }
+    .corner-bracket::before, .corner-bracket::after {
+      content: '';
+      position: absolute;
+      background: var(--accent);
+      opacity: 0.5;
+    }
+    .corner-bracket.tl { top: 8px; left: 8px; }
+    .corner-bracket.tl::before { top:0; left:0; width:2px; height:12px; }
+    .corner-bracket.tl::after  { top:0; left:0; width:12px; height:2px; }
+    .corner-bracket.tr { top: 8px; right: 8px; }
+    .corner-bracket.tr::before { top:0; right:0; width:2px; height:12px; }
+    .corner-bracket.tr::after  { top:0; right:0; width:12px; height:2px; }
+    .corner-bracket.bl { bottom: 8px; left: 8px; }
+    .corner-bracket.bl::before { bottom:0; left:0; width:2px; height:12px; }
+    .corner-bracket.bl::after  { bottom:0; left:0; width:12px; height:2px; }
+    .corner-bracket.br { bottom: 8px; right: 8px; }
+    .corner-bracket.br::before { bottom:0; right:0; width:2px; height:12px; }
+    .corner-bracket.br::after  { bottom:0; right:0; width:12px; height:2px; }
+
+    /* Environment label */
+    #envLabel {
+      position: absolute;
+      top: 50%;
+      left: 14px;
+      transform: translateY(-50%);
+      font-size: 0.6rem;
+      font-family: var(--mono);
+      color: rgba(0,212,255,0.4);
+      writing-mode: vertical-rl;
+      text-orientation: mixed;
+      letter-spacing: 0.1em;
+      pointer-events: none;
+    }
+
+    /* ── Side panel ── */
+    .side-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overflow-y: auto;
+      min-height: 0;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+    }
+
+    .card-title {
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .card-title::before {
+      content: '';
+      display: block;
+      width: 3px; height: 10px;
+      border-radius: 2px;
+      background: var(--accent);
+    }
+
+    /* Sensor rows */
+    .sensor-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+      font-size: 0.7rem;
+    }
+    .sensor-row:last-child { border-bottom: none; }
+    .sensor-label { color: var(--muted); }
+    .sensor-vals  { display: flex; gap: 8px; font-family: var(--mono); font-size: 0.68rem; }
+    .sv-x { color: var(--accent2); }
+    .sv-y { color: var(--accent); }
+    .sv-z { color: var(--accent3); }
+    .sv-s { color: var(--accent4); }
+
+    /* Light gauge */
+    .lux-wrap {
+      margin-top: 6px;
+    }
+    .lux-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.68rem;
+      margin-bottom: 4px;
+    }
+    .lux-label { color: var(--muted); }
+    .lux-val   { font-family: var(--mono); color: var(--accent5); }
+    .lux-track {
+      height: 6px;
+      background: rgba(255,255,255,0.06);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .lux-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.2s ease, background 0.5s ease;
+      background: linear-gradient(90deg, #1a237e, #ffa726);
+    }
+
+    /* Mag field strength */
+    .mag-strength {
+      margin-top: 8px;
+      text-align: center;
+    }
+    .mag-val {
+      font-size: 1.4rem;
+      font-family: var(--mono);
+      font-weight: 700;
+      color: var(--accent3);
+    }
+    .mag-unit { font-size: 0.65rem; color: var(--muted); }
+
+    /* Environment mode badge */
+    #envBadge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      border: 1px solid rgba(0,212,255,0.3);
+      color: var(--accent);
+      background: rgba(0,212,255,0.08);
+      transition: all 0.5s ease;
+    }
+
+    /* Attitude display */
+    .attitude-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+      margin-top: 4px;
+    }
+    .att-item {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+      text-align: center;
+    }
+    .att-label { font-size: 0.58rem; color: var(--muted); letter-spacing: 0.06em; }
+    .att-val   { font-size: 0.82rem; font-family: var(--mono); font-weight: 700; margin-top: 2px; }
+
+    /* ── Footer ── */
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 0 16px;
+      font-size: 0.66rem;
+      color: var(--muted);
+    }
+    .stat { display: flex; gap: 5px; align-items: center; }
+    .stat strong { color: var(--text); font-family: var(--mono); }
+
+    /* ── Idle overlay ── */
+    #idleOverlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(8,8,16,0.92);
+      backdrop-filter: blur(8px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      z-index: 200;
+      transition: opacity 0.5s;
+    }
+    #idleOverlay.hidden { opacity: 0; pointer-events: none; }
+
+    .idle-icon { font-size: 3rem; animation: float 3s ease-in-out infinite; }
+    @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+
+    .idle-title {
+      font-size: 1.5rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      background: linear-gradient(120deg, var(--accent), var(--accent2), var(--accent3));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .idle-sub {
+      font-size: 0.82rem;
+      color: var(--muted);
+      text-align: center;
+      max-width: 340px;
+      line-height: 1.7;
+    }
+
+    .idle-steps {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.78rem;
+    }
+    .idle-step {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .step-num {
+      width: 22px; height: 22px;
+      border-radius: 50%;
+      background: rgba(0,212,255,0.15);
+      border: 1px solid rgba(0,212,255,0.4);
+      color: var(--accent);
+      font-size: 0.68rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* Demo banner */
+    #demoBanner {
+      position: fixed;
+      top: 0; left: 50%; transform: translateX(-50%);
+      background: rgba(124,106,247,0.9);
+      color: #fff;
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 4px 18px;
+      border-radius: 0 0 10px 10px;
+      z-index: 100;
+      display: none;
+      letter-spacing: 0.05em;
+    }
+
+    /* Scrollbar */
+    .side-panel::-webkit-scrollbar { width: 4px; }
+    .side-panel::-webkit-scrollbar-track { background: transparent; }
+    .side-panel::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 2px; }
+  </style>
+</head>
+<body>
+
+<!-- Idle overlay -->
+<div id="idleOverlay">
+  <div class="idle-icon">📱</div>
+  <div class="idle-title">Digital Twin</div>
+  <div class="idle-sub">
+    Androidスマートフォンの姿勢・環境・磁場を<br>
+    3Dデジタルツインとしてリアルタイム可視化
+  </div>
+  <div class="idle-steps">
+    <div class="idle-step"><div class="step-num">1</div>Androidアプリで <strong style="color:#00d4ff">Start</strong> を押してBLE配信を開始</div>
+    <div class="idle-step"><div class="step-num">2</div>「デバイスに接続」でBLE接続</div>
+    <div class="idle-step"><div class="step-num">3</div>「受信開始」でリアルタイムストリーム開始</div>
+  </div>
+  <button class="btn btn-connect" id="overlayConnectBtn">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="3"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4"/></svg>
+    デバイスに接続
+  </button>
+  <button class="btn btn-demo" id="overlayDemoBtn">▶ デモモードで試す（BLEなし）</button>
+</div>
+
+<div id="demoBanner">🎲 デモモード — 仮想センサーデータを使用中</div>
+
+<div class="app">
+
+  <!-- Header -->
+  <header>
+    <div class="header-title">
+      <h1>⬡ Digital Twin</h1>
+      <p>Android BLE Sensor — 3D Environment Dashboard</p>
+    </div>
+    <div class="header-controls">
+      <span class="pill disconnected" id="statusPill">
+        <span class="pill-dot"></span>
+        <span id="statusText">未接続</span>
+      </span>
+      <button class="btn btn-connect" id="connectBtn">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="3"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4"/></svg>
+        接続
+      </button>
+      <button class="btn btn-start" id="startBtn" disabled>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21"/></svg>
+        受信開始
+      </button>
+      <button class="btn btn-stop" id="stopBtn" disabled>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
+        受信停止
+      </button>
+      <button class="btn" id="disconnectBtn" disabled>切断</button>
+      <button class="btn btn-demo" id="demoBtn" style="font-size:0.68rem;">▶ デモ</button>
+    </div>
+  </header>
+
+  <!-- Main -->
+  <div class="main">
+
+    <!-- 3D Viewport -->
+    <div class="viewport-wrap" id="viewportWrap">
+      <canvas id="canvas3d"></canvas>
+
+      <!-- Corner brackets -->
+      <div class="corner-bracket tl"></div>
+      <div class="corner-bracket tr"></div>
+      <div class="corner-bracket bl"></div>
+      <div class="corner-bracket br"></div>
+
+      <!-- HUD overlays -->
+      <div class="hud-corner hud-tl">
+        <div class="hud-line">PITCH <span class="hud-val" id="hudPitch">0.0°</span></div>
+        <div class="hud-line">ROLL  <span class="hud-val" id="hudRoll">0.0°</span></div>
+        <div class="hud-line">YAW   <span class="hud-val" id="hudYaw">0.0°</span></div>
+      </div>
+      <div class="hud-corner hud-tr">
+        <div class="hud-line">LUX <span class="hud-val" id="hudLux">—</span></div>
+        <div class="hud-line">ENV <span class="hud-val" id="hudEnv">—</span></div>
+        <div class="hud-line">|B| <span class="hud-val" id="hudMag">—</span> μT</div>
+      </div>
+      <div class="hud-corner hud-bl">
+        <div class="hud-line">ACCEL <span class="hud-val" id="hudAccel">—</span> m/s²</div>
+        <div class="hud-line">GYRO  <span class="hud-val" id="hudGyro">—</span> rad/s</div>
+      </div>
+      <div class="hud-corner hud-br">
+        <div class="hud-line">DEVICE <span class="hud-val" id="deviceName">—</span></div>
+        <div class="hud-line">PKT <span class="hud-val" id="pktCount">0</span></div>
+      </div>
+
+      <div id="envLabel">ENVIRONMENT</div>
+    </div>
+
+    <!-- Side panel -->
+    <div class="side-panel">
+
+      <!-- Environment -->
+      <div class="card">
+        <div class="card-title">環境モード</div>
+        <div style="text-align:center;margin-bottom:8px;">
+          <span id="envBadge">UNKNOWN</span>
+        </div>
+        <div class="lux-wrap">
+          <div class="lux-header">
+            <span class="lux-label">光センサー</span>
+            <span class="lux-val"><span id="luxVal">—</span> lux</span>
+          </div>
+          <div class="lux-track">
+            <div class="lux-fill" id="luxBar" style="width:0%"></div>
+          </div>
+        </div>
+        <div class="lux-wrap" style="margin-top:8px;">
+          <div class="lux-header">
+            <span class="lux-label">近接センサー</span>
+            <span class="lux-val"><span id="proxVal">—</span> cm</span>
+          </div>
+          <div class="lux-track">
+            <div class="lux-fill" id="proxBar" style="width:0%;background:linear-gradient(90deg,#7c6af7,#f06292);"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Attitude -->
+      <div class="card">
+        <div class="card-title">姿勢 (Attitude)</div>
+        <div class="attitude-grid">
+          <div class="att-item">
+            <div class="att-label">PITCH</div>
+            <div class="att-val" id="attPitch" style="color:var(--accent2);">0°</div>
+          </div>
+          <div class="att-item">
+            <div class="att-label">ROLL</div>
+            <div class="att-val" id="attRoll" style="color:var(--accent);">0°</div>
+          </div>
+          <div class="att-item">
+            <div class="att-label">YAW</div>
+            <div class="att-val" id="attYaw" style="color:var(--accent3);">0°</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Accelerometer -->
+      <div class="card">
+        <div class="card-title">加速度センサー</div>
+        <div class="sensor-row">
+          <span class="sensor-label">X / Y / Z (m/s²)</span>
+          <div class="sensor-vals">
+            <span class="sv-x" id="aX">—</span>
+            <span class="sv-y" id="aY">—</span>
+            <span class="sv-z" id="aZ">—</span>
+          </div>
+        </div>
+        <div class="sensor-row">
+          <span class="sensor-label">合成加速度</span>
+          <span class="sv-s" id="aMag">—</span>
+        </div>
+      </div>
+
+      <!-- Gyroscope -->
+      <div class="card">
+        <div class="card-title">ジャイロスコープ</div>
+        <div class="sensor-row">
+          <span class="sensor-label">X / Y / Z (rad/s)</span>
+          <div class="sensor-vals">
+            <span class="sv-x" id="gX">—</span>
+            <span class="sv-y" id="gY">—</span>
+            <span class="sv-z" id="gZ">—</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Magnetometer -->
+      <div class="card">
+        <div class="card-title">磁気センサー (μT)</div>
+        <div class="sensor-row">
+          <span class="sensor-label">X / Y / Z</span>
+          <div class="sensor-vals">
+            <span class="sv-x" id="mX">—</span>
+            <span class="sv-y" id="mY">—</span>
+            <span class="sv-z" id="mZ">—</span>
+          </div>
+        </div>
+        <div class="mag-strength">
+          <div class="mag-val" id="magMag">—</div>
+          <div class="mag-unit">μT — 磁場強度</div>
+        </div>
+      </div>
+
+      <!-- GPS -->
+      <div class="card">
+        <div class="card-title">GPS</div>
+        <div class="sensor-row">
+          <span class="sensor-label">緯度 / 経度</span>
+          <div class="sensor-vals" style="font-size:0.62rem;">
+            <span class="sv-y" id="gpsLat">—</span>
+            <span class="sv-x" id="gpsLng">—</span>
+          </div>
+        </div>
+        <div class="sensor-row">
+          <span class="sensor-label">高度 / 速度</span>
+          <div class="sensor-vals">
+            <span class="sv-z" id="gpsAlt">—</span>
+            <span class="sv-s" id="gpsSpd">—</span>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /side-panel -->
+
+  </div><!-- /main -->
+
+  <!-- Footer -->
+  <footer>
+    <div class="stat">PKT <strong id="footerPkt">0</strong></div>
+    <div class="stat">最終受信 <strong id="lastTime">—</strong></div>
+    <div class="stat">レート <strong id="sampleRate">— Hz</strong></div>
+    <div style="color:var(--muted);">Three.js + Web Bluetooth API + WebGL</div>
+  </footer>
+
+</div><!-- /app -->
+
+<script src="three.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
