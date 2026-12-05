@@ -9,12 +9,14 @@ import type { CountryInfo, WeatherInfo } from "@/hooks/useCountryInfo";
 interface CountryInfoPanelProps {
   countryInfo: CountryInfo;
   weatherInfo?: WeatherInfo | null;
+  weatherLoading?: boolean;
   onClose: () => void;
 }
 
 export default function CountryInfoPanel({
   countryInfo,
   weatherInfo,
+  weatherLoading = false,
   onClose,
 }: CountryInfoPanelProps) {
   return (
@@ -27,6 +29,9 @@ export default function CountryInfoPanel({
               src={countryInfo.flag}
               alt={`${countryInfo.name} flag`}
               className="w-12 h-8 object-cover rounded shadow-lg"
+              onError={event => {
+                event.currentTarget.hidden = true;
+              }}
             />
             <div>
               <h2 className="text-2xl font-bold glow-text">
@@ -41,6 +46,7 @@ export default function CountryInfoPanel({
             variant="ghost"
             size="icon"
             onClick={onClose}
+            aria-label="国情報を閉じる"
             className="flex-shrink-0"
           >
             <X className="w-5 h-5" />
@@ -60,7 +66,7 @@ export default function CountryInfoPanel({
           <div className="flex items-center gap-3 text-sm">
             <Users className="w-4 h-4 text-primary" />
             <div>
-              <span className="text-muted-foreground">人口:</span>
+              <span className="text-muted-foreground">人口（参考値）:</span>
               <span className="ml-2 font-semibold">
                 {countryInfo.population.toLocaleString()}
               </span>
@@ -83,6 +89,11 @@ export default function CountryInfoPanel({
         </div>
 
         {/* Weather Information */}
+        {weatherLoading && !weatherInfo && (
+          <p role="status" className="text-sm text-muted-foreground">
+            天気情報を取得中...（国情報は表示済み）
+          </p>
+        )}
         {weatherInfo && (
           <>
             <div className="border-t border-border pt-4">
@@ -96,7 +107,9 @@ export default function CountryInfoPanel({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-4">
                   <div className="text-3xl font-bold font-display">
-                    {weatherInfo.temperature}°C
+                    {weatherInfo.temperature == null
+                      ? "—"
+                      : `${weatherInfo.temperature}°C`}
                   </div>
                   <div className="text-sm text-muted-foreground">
                     {weatherInfo.description}
@@ -108,13 +121,19 @@ export default function CountryInfoPanel({
                 <div className="flex items-center gap-2">
                   <Droplets className="w-3 h-3 text-primary" />
                   <span className="text-muted-foreground">湿度:</span>
-                  <span className="font-semibold">{weatherInfo.humidity}%</span>
+                  <span className="font-semibold">
+                    {weatherInfo.humidity == null
+                      ? "—"
+                      : `${weatherInfo.humidity}%`}
+                  </span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Wind className="w-3 h-3 text-primary" />
                   <span className="text-muted-foreground">風速:</span>
                   <span className="font-semibold">
-                    {weatherInfo.windSpeed} km/h
+                    {weatherInfo.windSpeed == null
+                      ? "—"
+                      : `${weatherInfo.windSpeed} km/h`}
                   </span>
                 </div>
               </div>
@@ -124,7 +143,23 @@ export default function CountryInfoPanel({
 
         {/* Footer hint */}
         <div className="text-xs text-muted-foreground text-center pt-2 border-t border-border">
-          コントローラを動かして他の国を探索
+          <p>コントローラを動かして他の国を探索</p>
+          <p className="mt-1">
+            国情報は2021-10-02収録の参考データです。
+            <a
+              className="underline"
+              href={`${import.meta.env.BASE_URL}data/countries-v2.json`}
+            >
+              公開データ
+            </a>
+            {" / "}
+            <a
+              className="underline"
+              href={`${import.meta.env.BASE_URL}data/LICENSE.txt`}
+            >
+              MPL-2.0
+            </a>
+          </p>
         </div>
       </div>
     </div>

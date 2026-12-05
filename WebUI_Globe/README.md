@@ -27,9 +27,17 @@ Node.js 22、pnpm 10.4.1を使用します。Node.jsサーバーは公開には�
 
 ### 外部サービスと画像
 
-国情報・逆ジオコーディング・天気は外部APIの可用性とCORS制限に依存します。
-APIの制限やネットワーク障害時には情報が表示されない場合があります。
-緯度・経度は国情報の検索先へ送信されます。APIキーは不要です。
+国の判定はOpenStreetMap Nominatim、天気はwttr.inを使用します。
+緯度・経度はNominatimへ、首都名はwttr.inへ送信されます。APIキーは不要です。
+外部サービスの障害時は画面にメッセージを表示します。国情報の取得は再試行できます。
+各通信は10秒でタイムアウトし、天気の取得失敗で国情報の表示を止めません。
+
+廃止されたREST Countries v3.1 APIへのアクセスは行いません。
+国名・首都・人口・言語・通貨は`client/public/data/countries-v2.json`を同梱します。
+これはREST Countriesの2021-10-02収録スナップショットであり、
+人口などは最新値ではなく参考データです。画面にも収録日を表示します。
+海上などで国が特定できない場合も、その旨を表示します。
+国旗はFlagCDNから読み込み、画像が取得できなくても国情報は表示します。
 
 統合元の期限付き画像URLは403で取得できないため、Viteの
 `local-globe-images`変換で同梱画像に置き換えます。開発・本番の両方に適用します。
@@ -66,7 +74,7 @@ PagesビルドではManus用の実行時プラグインを使用せず、解析�
 ### API連携
 
 - **Web Bluetooth API**: BLE通信
-- **REST Countries API**: 国情報の取得
+- **REST Countries公開データ（同梱）**: 国名・首都・人口・言語・通貨
 - **wttr.in**: 天気情報の取得
 - **OpenStreetMap Nominatim**: 逆ジオコーディング
 
@@ -186,7 +194,8 @@ Androidアプリから送信されるJSON形式:
 
 ## ライセンス
 
-MIT
+アプリ本体はMITです。同梱のREST Countries公開データはMPL-2.0です。
+原本を変更せず収録し、ライセンス全文を`client/public/data/LICENSE.txt`に同梱しています。
 
 ## クレジット
 
@@ -195,6 +204,9 @@ MIT
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
   （`2k_earth_daymap.jpg`を`earth.jpg`に改名。画像自体の変更なし、NASAデータを基に作成）
 - 同梱SVG: この統合版で追加
-- 国情報: [REST Countries API](https://restcountries.com/)
+- 国情報: [REST Countries公開データ](https://github.com/apilayer/restcountries/tree/bd615177b61c3f2d6644afa0f1a7644dc7d28daa/src/main/resources)
+  （コミット`bd615177b61c3f2d6644afa0f1a7644dc7d28daa`、MPL-2.0）
+- 国の判定: [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+- 国旗: [FlagCDN](https://flagcdn.com/)
 - 天気情報: [wttr.in](https://wttr.in/)
 - 3Dレンダリング: [Three.js](https://threejs.org/)

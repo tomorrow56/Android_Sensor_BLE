@@ -26,6 +26,9 @@ export default function Home() {
     countryInfo,
     weatherInfo,
     loading: countryLoading,
+    weatherLoading,
+    error: countryError,
+    notice: countryNotice,
     fetchCountryByCoordinates,
     clearInfo,
   } = useCountryInfo();
@@ -39,6 +42,9 @@ export default function Home() {
     lon: number;
   } | null>(null);
   const lastStableCoordinatesRef = useRef<{ lat: number; lon: number } | null>(
+    null
+  );
+  const lastLookupCoordinatesRef = useRef<{ lat: number; lon: number } | null>(
     null
   );
   const coordinateHistoryRef = useRef<
@@ -141,6 +147,20 @@ export default function Home() {
       return;
     }
 
+    const previousLookup = lastLookupCoordinatesRef.current;
+    const longitudeDistance = (a: number, b: number) =>
+      Math.abs(((a - b + 540) % 360) - 180);
+    if (
+      previousLookup &&
+      (Math.abs(lat - previousLookup.lat) > 0.25 ||
+        longitudeDistance(lon, previousLookup.lon) > 0.25)
+    ) {
+      lastLookupCoordinatesRef.current = null;
+      hasFetchedRef.current = false;
+      setDwellTime(0);
+      clearInfo();
+    }
+
     // Add to history
     coordinateHistoryRef.current.push({ lat, lon, time: now });
 
@@ -149,6 +169,20 @@ export default function Home() {
       (coord: { lat: number; lon: number; time: number }) =>
         now - coord.time < 1000
     );
+
+    if (
+      coordinateHistoryRef.current.some(
+        coordinate =>
+          Math.abs(coordinate.lat - lat) > 0.25 ||
+          longitudeDistance(coordinate.lon, lon) > 0.25
+      )
+    ) {
+      lastStableCoordinatesRef.current = null;
+      hasFetchedRef.current = false;
+      setDwellTime(0);
+      setTargetCoordinates({ lat, lon });
+      return;
+    }
 
     console.log(
       "[Dwell Debug] History length:",
@@ -254,6 +288,9 @@ export default function Home() {
           newTime >= 800 &&
           !hasFetchedRef.current &&
           !countryLoading &&
+          !countryInfo &&
+          !countryError &&
+          !countryNotice &&
           lastStableCoordinatesRef.current
         ) {
           console.log(
@@ -261,6 +298,7 @@ export default function Home() {
             lastStableCoordinatesRef.current
           );
           hasFetchedRef.current = true;
+          lastLookupCoordinatesRef.current = lastStableCoordinatesRef.current;
           fetchCountryByCoordinates(
             lastStableCoordinatesRef.current.lat,
             lastStableCoordinatesRef.current.lon
@@ -276,7 +314,13 @@ export default function Home() {
         clearInterval(dwellIntervalRef.current);
       }
     };
-  }, [countryLoading, fetchCountryByCoordinates]);
+  }, [
+    countryLoading,
+    countryInfo,
+    countryError,
+    countryNotice,
+    fetchCountryByCoordinates,
+  ]);
 
   // Get user's GPS location from sensor data
   useEffect(() => {
@@ -328,6 +372,7 @@ export default function Home() {
     targetRotationRef.current = gpsToRotation(location.lat, location.lon);
     coordinateHistoryRef.current = [];
     lastStableCoordinatesRef.current = null;
+    lastLookupCoordinatesRef.current = null;
     hasFetchedRef.current = false;
     setDwellTime(0);
     clearInfo();
@@ -427,8 +472,14 @@ export default function Home() {
 
       {/* Dwell Indicator */}
       <DwellIndicator
-        progress={dwellTime / 800}
-        isActive={dwellTime > 0 && !countryInfo && !countryLoading}
+        progress={Math.min(dwellTime / 800, 1)}
+        isActive={
+          dwellTime > 0 &&
+          !countryInfo &&
+          !countryLoading &&
+          !countryError &&
+          !countryNotice
+        }
       />
 
       {/* Top-left: Title and Info */}
@@ -457,6 +508,15 @@ export default function Home() {
               className="underline"
             >
               CC BY 4.0
+            </a>
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {"国判定: "}
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              className="underline"
+            >
+              © OpenStreetMap contributors
             </a>
           </p>
         </div>
@@ -574,8 +634,42 @@ export default function Home() {
         <CountryInfoPanel
           countryInfo={countryInfo}
           weatherInfo={weatherInfo}
+          weatherLoading={weatherLoading}
           onClose={clearInfo}
         />
+      )}
+
+      {!countryLoading && (countryError || countryNotice) && (
+        <div
+          role={countryError ? "alert" : "status"}
+          className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-40 w-full max-w-md px-4"
+        >
+          <div className="holographic-panel rounded-xl p-6 space-y-3">
+            <p className="text-sm">{countryError || countryNotice}</p>
+            <div className="flex gap-2">
+              {countryError && (
+                <Button
+                  onClick={() => {
+                    const coordinates = lastStableCoordinatesRef.current;
+                    if (coordinates) {
+                      hasFetchedRef.current = true;
+                      lastLookupCoordinatesRef.current = coordinates;
+                      void fetchCountryByCoordinates(
+                        coordinates.lat,
+                        coordinates.lon
+                      );
+                    }
+                  }}
+                >
+                  再試行
+                </Button>
+              )}
+              <Button variant="outline" onClick={clearInfo}>
+                閉じる
+              </Button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Error notification */}

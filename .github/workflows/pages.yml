@@ -45,7 +45,7 @@ jobs:
           cp -R WebUI WebUI_Cube WebUI_Sonification WebUI_KineticArt WebUI_DigitalTwin _site/
           mkdir _site/WebUI_Globe
           cp WebUI_Globe/dist/public/index.html _site/WebUI_Globe/
-          cp -R WebUI_Globe/dist/public/assets WebUI_Globe/dist/public/images _site/WebUI_Globe/
+          cp -R WebUI_Globe/dist/public/assets WebUI_Globe/dist/public/images WebUI_Globe/dist/public/data _site/WebUI_Globe/
           cp .nojekyll _site/
           cp index.html _site/
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa

@@ -5,7 +5,7 @@
 - WebUI_Globe is imported from interactive-3d-globe at `15ddf11` and needs
   Node.js 22 / pnpm 10.4.1. In its directory run `pnpm install --frozen-lockfile`,
   `pnpm check`, then `GITHUB_PAGES=true pnpm exec vite build`.
-  Pages publishes its `dist/public/index.html`, `assets/` and `images/` only.
+  Pages publishes its `dist/public/index.html`, `assets/`, `images/` and `data/` only.
   Verify routing under `/Android_Sensor_BLE/WebUI_Globe/`, local images and
   WebGL rendering. Mock country/weather APIs for repeatable UI checks.
   Its Vite image transform replaces inaccessible upstream image URLs with
@@ -20,6 +20,16 @@
   to four decimals after GPS navigation while stationary. Also test southern
   latitudes and the antimeridian. Animation callbacks must read current props;
   gravity controls must preserve the GPS-relative tilt baseline.
+- REST Countries v3.1 is deprecated and redirects to an error document; curl
+  following redirects can report HTTP 200 while browser requests fail. Country
+  metadata now uses the bundled MPL-2.0 snapshot in `client/public/data/` from
+  apilayer/restcountries at `bd615177b61c3f2d6644afa0f1a7644dc7d28daa`.
+  Keep the source JSON and license byte-identical. Exclude
+  `WebUI_Globe/client/public/data/LICENSE.txt` from whitespace-only checks;
+  upstream includes a blank line at EOF. Its population is historical, not live.
+  Verify real Nominatim requests from a browser as well as mocked HTTP errors,
+  retries, ocean results, timeouts and canceled/stale responses.
+  Weather failure must not hide country details or fabricate zero readings.
 - Serve from the repository root with
   `python3 -m http.server 8000 --bind 127.0.0.1`.
 - Check JavaScript syntax with `node --check <sample>/app.js` and check
