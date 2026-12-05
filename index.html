@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Androidのセンサーデータを、数値・立体・音・アートで体験する5つのWeb Bluetoothデモ。">
+  <meta name="description" content="Androidのセンサーデータを、数値・立体・音・アートで体験する6つのWeb Bluetoothデモ。">
   <meta name="theme-color" content="#f5f6f2">
   <title>Android Sensor BLE — Sensor Playground</title>
   <style>
@@ -92,7 +92,7 @@
       text-decoration: none;
       transition: transform .2s, box-shadow .2s, border-color .2s;
     }
-    .card:nth-child(n+4) { grid-column: span 3; }
+    .card:nth-child(n+4) { grid-column: span 2; }
     .card:hover { transform: translateY(-5px); border-color: #7ca797; box-shadow: 0 12px 30px #162b3210; }
     .visual { position: relative; height: 168px; overflow: hidden; display: grid; place-items: center; }
     .visual svg { width: 100%; height: 100%; }
@@ -121,7 +121,7 @@
       .hero { grid-template-columns: 1fr; padding: 45px 0; }
       .hero-art { display: none; }
       .card, .card:nth-child(n+4) { grid-column: span 3; }
-      .card:last-child { grid-column: span 6; }
+      .card:last-child { grid-column: span 3; }
     }
     @media (max-width: 560px) {
       .wrap { width: calc(100% - 36px); }
@@ -157,7 +157,7 @@
           <p class="eyebrow">Sensor Playground / Web Bluetooth</p>
           <h1 id="hero-title">スマートフォンの動きを、<br><span>新しい表現に。</span></h1>
           <p class="intro">傾ける、振る、光をあてる。Androidのセンサーデータが、
-            数値から立体、音、アートへと変わる。ブラウザで体験する5つの実験。</p>
+            数値から立体、音、アートへと変わる。ブラウザで体験する6つの実験。</p>
           <a class="button" href="#demos">デモを選ぶ <span aria-hidden="true">↓</span></a>
         </div>
         <svg class="hero-art" viewBox="0 0 420 300" aria-hidden="true">
@@ -183,7 +183,7 @@
       <section id="demos" aria-labelledby="demos-title">
         <div class="section-head">
           <h2 id="demos-title">何を、見てみる？</h2>
-          <p>05 EXPERIMENTS · NO INSTALL REQUIRED ON PC</p>
+          <p>06 EXPERIMENTS · NO INSTALL REQUIRED ON PC</p>
         </div>
         <div class="grid">
           <a class="card" href="WebUI/">
@@ -266,6 +266,25 @@
               <div class="card-footer"><span class="badge">実機なしデモあり</span><span class="open">DigitalTwin ↗</span></div>
             </div>
           </a>
+          <a class="card" href="WebUI_Globe/">
+            <div class="visual twin"><span class="number">06 / GLOBE</span>
+              <svg viewBox="0 0 540 168" aria-hidden="true">
+                <g fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="270" cy="84" r="64"/>
+                  <ellipse cx="270" cy="84" rx="29" ry="64"/>
+                  <ellipse cx="270" cy="84" rx="64" ry="24"/>
+                  <path d="M206 84h128m-64-64v128m-91-93h20m142 58h20"/>
+                  <circle cx="290" cy="64" r="6"/>
+                </g>
+              </svg>
+            </div>
+            <div class="content"><span class="tag">COSMIC EXPLORATION</span>
+              <h3>地球を、手のひらに。</h3>
+              <p>スマートフォンの傾きで地球儀を操作。国の情報や天気を探せます。
+                マウス・タッチだけでも体験できます。</p>
+              <div class="card-footer"><span class="badge">実機なしで操作可能</span><span class="open">3D Globe ↗</span></div>
+            </div>
+          </a>
         </div>
       </section>
       <section class="guide" id="getting-started" aria-labelledby="guide-title">
@@ -277,7 +296,7 @@
         </ol>
         <p class="note">BLE接続にはPC版Chrome / EdgeとBluetoothの利用許可が必要です。
           Safari / FirefoxはWeb Bluetooth非対応です。実機がない場合は、
-          Sonification・KineticArt・DigitalTwinのデモモードで体験できます。
+          Sonification・KineticArt・DigitalTwinのデモモードや、Globeのマウス操作で体験できます。
           3D・アートの描画にはWebGL、音の再生には画面上での有効化操作が必要です。</p>
       </section>
     </main>

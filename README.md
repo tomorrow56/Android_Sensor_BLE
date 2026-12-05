@@ -148,7 +148,7 @@ Androidスマートフォンの内部センサーの値を **Bluetooth Low Energ
 
 ## Web可視化デモ
 
-このプロジェクトには、5種類のWebUIサンプルが含まれています。
+このプロジェクトには、6種類のWebUIサンプルが含まれています。
 
 **[公開デモ一覧を開く](https://tomorrow56.github.io/Android_Sensor_BLE/)**
 
@@ -159,6 +159,7 @@ Androidスマートフォンの内部センサーの値を **Bluetooth Low Energ
 | WebUI_Sonification | 波形表示・音響合成 | [開く](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_Sonification/) |
 | WebUI_KineticArt | センサー連動のジェネラティブアート | [開く](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_KineticArt/) |
 | WebUI_DigitalTwin | 3Dスマートフォン・環境ダッシュボード | [開く](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_DigitalTwin/) |
+| WebUI_Globe | BLE連動3D地球儀・国情報・天気 | [開く](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_Globe/) |
 
 PCへのインストールは不要です。BLE接続にはAndroid側のアプリが必要です。
 ローカル実行の手順は下記を参照してください。
@@ -207,6 +208,18 @@ IMUセンサーデータを3Dキューブで可視化するインタラクティ
 - **補助機能**: BLEデバイスなしのデモモード、同梱Three.jsによる描画
 - **詳細**: [WebUI_DigitalTwin/README.md](WebUI_DigitalTwin/README.md)
 
+### WebUI_Globe - インタラクティブ3D地球儀
+
+スマートフォンの傾きやマウス・タッチ操作で地球儀を回転できます。
+照準付近の国情報・首都の天気・Androidから受信したGPS位置を表示します。
+
+- **場所**: `WebUI_Globe/`
+- **統合元**: [interactive-3d-globe](https://github.com/tomorrow56/interactive-3d-globe)
+- **取り込み元コミット**: `15ddf11`
+- **技術**: React・TypeScript・Three.js・Vite
+- **実機なし**: 自動回転とマウス・タッチで操作可能
+- **詳細・ビルド方法**: [WebUI_Globe/README.md](WebUI_Globe/README.md)
+
 ### 共通の実行方法
 
 各サンプルはWeb Bluetooth APIでAndroidデバイスに直接接続します。
@@ -230,10 +243,10 @@ Vercel自動デプロイを停止しています。既存のデプロイは削�
 
 ### GitHub Pages
 
-5種類とも静的Webアプリなので、GitHub Pagesで実行できます。
+6種類ともGitHub Pagesで実行できます。GlobeはViteで静的ファイルへビルドします。
 [デモ一覧](https://tomorrow56.github.io/Android_Sensor_BLE/)から選択できます。
 一覧ページのソースはルートの`index.html`です。
-GitHub Actionsで一覧ページとWebUIの5ディレクトリを公開用にまとめ、
+GitHub Actionsで一覧ページ・既存5デモ・Globeのビルド成果物を公開用にまとめ、
 `.nojekyll`でJekyll処理を無効にして配信します。
 Androidのビルド成果物やシンボリックリンクは公開対象に含めません。
 
@@ -242,6 +255,10 @@ Androidのビルド成果物やシンボリックリンクは公開対象に含�
 - [波形・音響合成](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_Sonification/)
 - [KineticArt](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_KineticArt/)
 - [DigitalTwin](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_DigitalTwin/)
+- [3D地球儀](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_Globe/)
+
+Globeのローカル開発は`WebUI_Globe/`で`pnpm install --frozen-lockfile`、
+`pnpm dev`を実行してください。国情報・天気は外部APIの利用可否に依存します。
 
 `vercel.json`の短縮URLはGitHub Pagesでは適用されません。
 上記のディレクトリURLを使用してください。CubeのThree.jsはCDNから読み込むため、

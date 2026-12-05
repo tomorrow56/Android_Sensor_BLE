@@ -1,6 +1,18 @@
 # Project verification
 
-- WebUI samples are static HTML and JavaScript; no package installation is needed.
+- The original five WebUI samples are static HTML and JavaScript; no package
+  installation is needed for them.
+- WebUI_Globe is imported from interactive-3d-globe at `15ddf11` and needs
+  Node.js 22 / pnpm 10.4.1. In its directory run `pnpm install --frozen-lockfile`,
+  `pnpm check`, then `GITHUB_PAGES=true pnpm exec vite build`.
+  Pages publishes its `dist/public/index.html`, `assets/` and `images/` only.
+  Verify routing under `/Android_Sensor_BLE/WebUI_Globe/`, local images and
+  WebGL rendering. Mock country/weather APIs for repeatable UI checks.
+  Its Vite image transform replaces inaccessible upstream image URLs with
+  bundled assets; attribution is in the app and its README.
+  Keep its upstream wouter patch byte-identical to match the lockfile; unified
+  diff context includes significant whitespace. Exclude `WebUI_Globe/patches/**`
+  from whitespace-only diff checks.
 - Serve from the repository root with
   `python3 -m http.server 8000 --bind 127.0.0.1`.
 - Check JavaScript syntax with `node --check <sample>/app.js` and check
