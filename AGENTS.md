@@ -13,6 +13,13 @@
   Keep its upstream wouter patch byte-identical to match the lockfile; unified
   diff context includes significant whitespace. Exclude `WebUI_Globe/patches/**`
   from whitespace-only diff checks.
+- Globe GPS regression: mock BLE with latitude 43.065 / longitude 141.3068,
+  stationary gyro and tilted gravity, then repeat without a gyro. Check initial
+  centering, manual recentering, continued sensor operation and paused packets.
+  `gps-coordinates` must retain received values; `target-coordinates` must agree
+  to four decimals after GPS navigation while stationary. Also test southern
+  latitudes and the antimeridian. Animation callbacks must read current props;
+  gravity controls must preserve the GPS-relative tilt baseline.
 - Serve from the repository root with
   `python3 -m http.server 8000 --bind 127.0.0.1`.
 - Check JavaScript syntax with `node --check <sample>/app.js` and check

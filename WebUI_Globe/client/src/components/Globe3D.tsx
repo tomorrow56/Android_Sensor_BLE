@@ -4,7 +4,7 @@
  * - Smooth rotation with mouse/touch controls
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import * as THREE from "three";
 
 interface Globe3DProps {
@@ -30,6 +30,11 @@ export default function Globe3D({
   const previousMouseRef = useRef({ x: 0, y: 0 });
   const rotationVelocityRef = useRef({ x: 0, y: 0 });
   const raycasterRef = useRef<THREE.Raycaster>(new THREE.Raycaster());
+  const controlsRef = useRef({ rotation, isConnected, onCrosshairIntersect });
+
+  useLayoutEffect(() => {
+    controlsRef.current = { rotation, isConnected, onCrosshairIntersect };
+  }, [rotation, isConnected, onCrosshairIntersect]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -163,15 +168,41 @@ export default function Globe3D({
     // Animation loop
     const animate = () => {
       animationFrameRef.current = requestAnimationFrame(animate);
+      const { rotation, isConnected, onCrosshairIntersect } =
+        controlsRef.current;
 
       // Rotate stars slowly
       stars.rotation.y += 0.0001;
+
+      // Apply rotation from props if provided (BLE controller)
+      if (rotation && globeRef.current) {
+        rotationVelocityRef.current = { x: 0, y: 0 };
+        globeRef.current.rotation.set(rotation.x, rotation.y, rotation.z);
+      } else if (globeRef.current && !isDraggingRef.current) {
+        // Apply velocity damping when not dragging
+        rotationVelocityRef.current.x *= 0.95;
+        rotationVelocityRef.current.y *= 0.95;
+
+        globeRef.current.rotation.x += rotationVelocityRef.current.x;
+        globeRef.current.rotation.y += rotationVelocityRef.current.y;
+
+        // Auto-rotation only when controller is not connected
+        if (
+          !isConnected &&
+          Math.abs(rotationVelocityRef.current.x) < 0.001 &&
+          Math.abs(rotationVelocityRef.current.y) < 0.001
+        ) {
+          globeRef.current.rotation.y += 0.001;
+        }
+      }
 
       // Raycasting from center of screen to globe
       if (globeRef.current && cameraRef.current && onCrosshairIntersect) {
         // Center of screen in normalized device coordinates
         const mouse = new THREE.Vector2(0, 0);
 
+        globeRef.current.updateWorldMatrix(true, false);
+        cameraRef.current.updateWorldMatrix(true, false);
         raycasterRef.current.setFromCamera(mouse, cameraRef.current);
         const intersects = raycasterRef.current.intersectObject(
           globeRef.current
@@ -211,29 +242,6 @@ export default function Globe3D({
         }
       }
 
-      // Apply rotation from props if provided (BLE controller)
-      if (rotation && globeRef.current) {
-        globeRef.current.rotation.x = rotation.x;
-        globeRef.current.rotation.y = rotation.y;
-        globeRef.current.rotation.z = rotation.z;
-      } else if (globeRef.current && !isDraggingRef.current) {
-        // Apply velocity damping when not dragging
-        rotationVelocityRef.current.x *= 0.95;
-        rotationVelocityRef.current.y *= 0.95;
-
-        globeRef.current.rotation.x += rotationVelocityRef.current.x;
-        globeRef.current.rotation.y += rotationVelocityRef.current.y;
-
-        // Auto-rotation only when controller is not connected
-        if (
-          !isConnected &&
-          Math.abs(rotationVelocityRef.current.x) < 0.001 &&
-          Math.abs(rotationVelocityRef.current.y) < 0.001
-        ) {
-          globeRef.current.rotation.y += 0.001;
-        }
-      }
-
       renderer.render(scene, camera);
     };
 
@@ -257,7 +265,12 @@ export default function Globe3D({
     };
 
     const handlePointerMove = (e: PointerEvent) => {
-      if (!isDraggingRef.current || !globeRef.current || rotation) return;
+      if (
+        !isDraggingRef.current ||
+        !globeRef.current ||
+        controlsRef.current.rotation
+      )
+        return;
 
       const deltaX = e.clientX - previousMouseRef.current.x;
       const deltaY = e.clientY - previousMouseRef.current.y;

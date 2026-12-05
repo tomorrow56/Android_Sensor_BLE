@@ -48,6 +48,19 @@ export default function Home() {
   const targetRotationRef = useRef<{ x: number; y: number; z: number } | null>(
     null
   );
+  const hasCenteredGpsRef = useRef(false);
+  const lastCoordinateDisplayRef = useRef(0);
+  const latestSensorDataRef = useRef(sensorData);
+  const tiltBaselineRef = useRef<{
+    x: number;
+    z: number;
+    rotationX: number;
+    rotationZ: number;
+  } | null>(null);
+
+  useEffect(() => {
+    latestSensorDataRef.current = sensorData;
+  }, [sensorData]);
 
   useEffect(() => {
     if (error) {
@@ -60,9 +73,12 @@ export default function Home() {
   // Update globe rotation based on sensor data
   useEffect(() => {
     // Don't update rotation if auto-rotating to GPS location
-    if (isAutoRotating) return;
+    if (isAutoRotating && isConnected) return;
 
     if (!isConnected || !sensorData) {
+      tiltBaselineRef.current = null;
+      targetRotationRef.current = null;
+      setIsAutoRotating(false);
       setGlobeRotation(undefined);
       return;
     }
@@ -79,6 +95,7 @@ export default function Home() {
 
         // Apply gyroscope rotation (angular velocity)
         if (gyro) {
+          tiltBaselineRef.current = null;
           return {
             x: current.x + gyro.x * 0.05,
             y: current.y + gyro.y * 0.05,
@@ -89,10 +106,23 @@ export default function Home() {
         // Fallback to gravity/accelerometer for tilt-based rotation
         if (gravity || accel) {
           const data = gravity || accel!;
+          const x = Math.atan2(data.y, data.z);
+          const z = Math.atan2(data.x, data.z);
+          const baseline = tiltBaselineRef.current ?? {
+            x,
+            z,
+            rotationX: current.x,
+            rotationZ: current.z,
+          };
+          tiltBaselineRef.current = baseline;
           return {
-            x: Math.atan2(data.y, data.z),
+            x:
+              baseline.rotationX +
+              Math.atan2(Math.sin(x - baseline.x), Math.cos(x - baseline.x)),
             y: current.y,
-            z: Math.atan2(data.x, data.z),
+            z:
+              baseline.rotationZ +
+              Math.atan2(Math.sin(z - baseline.z), Math.cos(z - baseline.z)),
           };
         }
 
@@ -104,6 +134,12 @@ export default function Home() {
   // Handle crosshair intersection from Raycaster
   const handleCrosshairIntersect = (lat: number, lon: number) => {
     const now = Date.now();
+    if (now - lastCoordinateDisplayRef.current < 100) return;
+    lastCoordinateDisplayRef.current = now;
+    if (isAutoRotating) {
+      setTargetCoordinates({ lat, lon });
+      return;
+    }
 
     // Add to history
     coordinateHistoryRef.current.push({ lat, lon, time: now });
@@ -131,11 +167,18 @@ export default function Home() {
           0
         ) / coordinateHistoryRef.current.length;
       const avgLon =
-        coordinateHistoryRef.current.reduce(
-          (sum: number, c: { lat: number; lon: number; time: number }) =>
-            sum + c.lon,
-          0
-        ) / coordinateHistoryRef.current.length;
+        (Math.atan2(
+          coordinateHistoryRef.current.reduce(
+            (sum, c) => sum + Math.sin((c.lon * Math.PI) / 180),
+            0
+          ),
+          coordinateHistoryRef.current.reduce(
+            (sum, c) => sum + Math.cos((c.lon * Math.PI) / 180),
+            0
+          )
+        ) *
+          180) /
+        Math.PI;
 
       // Check if position is stable (within 12 degrees)
       const isStable = lastStableCoordinatesRef.current
@@ -157,11 +200,11 @@ export default function Home() {
         // Only update coordinates if they changed significantly to avoid unnecessary re-renders
         const shouldUpdate =
           !targetCoordinates ||
-          Math.abs(avgLat - targetCoordinates.lat) > 1.0 ||
-          Math.abs(avgLon - targetCoordinates.lon) > 1.0;
+          Math.abs(lat - targetCoordinates.lat) >= 0.00005 ||
+          Math.abs(lon - targetCoordinates.lon) >= 0.00005;
         console.log("[Dwell Debug] Should update coords:", shouldUpdate);
         if (shouldUpdate) {
-          setTargetCoordinates({ lat: avgLat, lon: avgLon });
+          setTargetCoordinates({ lat, lon });
         }
       } else {
         // Position changed significantly, reset dwell time
@@ -169,7 +212,7 @@ export default function Home() {
         setDwellTime(0);
         hasFetchedRef.current = false;
         lastStableCoordinatesRef.current = { lat: avgLat, lon: avgLon };
-        setTargetCoordinates({ lat: avgLat, lon: avgLon });
+        setTargetCoordinates({ lat, lon });
         // Clear country info when moving
         if (countryInfo) {
           clearInfo();
@@ -237,13 +280,27 @@ export default function Home() {
 
   // Get user's GPS location from sensor data
   useEffect(() => {
-    if (sensorData?.gps) {
-      setUserLocation({
-        lat: sensorData.gps.latitude,
-        lon: sensorData.gps.longitude,
-      });
+    if (!isConnected) {
+      setUserLocation(null);
+      hasCenteredGpsRef.current = false;
+      return;
     }
-  }, [sensorData]);
+    const gps = sensorData?.gps;
+    if (
+      !gps ||
+      !Number.isFinite(gps.latitude) ||
+      !Number.isFinite(gps.longitude) ||
+      Math.abs(gps.latitude) > 90 ||
+      Math.abs(gps.longitude) > 180
+    )
+      return;
+    const location = { lat: gps.latitude, lon: gps.longitude };
+    setUserLocation(location);
+    if (!hasCenteredGpsRef.current) {
+      hasCenteredGpsRef.current = true;
+      startGpsNavigation(location);
+    }
+  }, [sensorData, isConnected]);
 
   // Convert GPS coordinates to globe rotation
   const gpsToRotation = (
@@ -267,13 +324,19 @@ export default function Home() {
     return rotation;
   };
 
+  const startGpsNavigation = (location: { lat: number; lon: number }) => {
+    targetRotationRef.current = gpsToRotation(location.lat, location.lon);
+    coordinateHistoryRef.current = [];
+    lastStableCoordinatesRef.current = null;
+    hasFetchedRef.current = false;
+    setDwellTime(0);
+    clearInfo();
+    setIsAutoRotating(true);
+  };
+
   // Move globe to GPS location
   const moveToGPSLocation = () => {
-    if (!userLocation) return;
-
-    const targetRotation = gpsToRotation(userLocation.lat, userLocation.lon);
-    targetRotationRef.current = targetRotation;
-    setIsAutoRotating(true);
+    if (userLocation) startGpsNavigation(userLocation);
   };
 
   // Auto-rotate to target location
@@ -302,7 +365,17 @@ export default function Home() {
             Math.pow(target.z - newRotation.z, 2)
         );
 
-        if (distance < 0.01) {
+        if (distance < 0.000001) {
+          const data = latestSensorDataRef.current;
+          const tilt = data?.gravity || data?.accelerometer;
+          tiltBaselineRef.current = tilt
+            ? {
+                x: Math.atan2(tilt.y, tilt.z),
+                z: Math.atan2(tilt.x, tilt.z),
+                rotationX: target.x,
+                rotationZ: target.z,
+              }
+            : null;
           setIsAutoRotating(false);
           targetRotationRef.current = null;
           return target;
@@ -441,10 +514,16 @@ export default function Home() {
       <div className="fixed bottom-6 left-6 z-30 space-y-3">
         {/* Target Coordinates Display */}
         {targetCoordinates && (
-          <div className="holographic-panel rounded-xl p-4 max-w-sm">
+          <div
+            className="holographic-panel rounded-xl p-4 max-w-sm"
+            data-testid="target-coordinates"
+          >
             <div className="text-xs font-semibold text-primary mb-2">
-              マーカー位置
+              照準位置（地球儀）
             </div>
+            <p className="text-xs text-muted-foreground mb-2">
+              GPS現在地とは別です。操作すると変化します。
+            </p>
             <div className="space-y-2">
               {countryInfo && (
                 <div className="text-sm font-bold text-foreground mb-2">
@@ -547,9 +626,12 @@ export default function Home() {
 
             {/* GPS Location */}
             {userLocation && (
-              <div className="mt-3 pt-3 border-t border-border">
+              <div
+                className="mt-3 pt-3 border-t border-border"
+                data-testid="gps-coordinates"
+              >
                 <div className="text-xs font-semibold text-primary mb-2">
-                  GPS現在地
+                  GPS現在地（Android受信値）
                 </div>
                 <div className="text-xs space-y-1">
                   <div>
