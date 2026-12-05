@@ -40,6 +40,6 @@ GITHUB_PAGES=true pnpm exec vite build
 
 ## 外部サービス
 
-地図タイルはCARTO / OpenStreetMapから読み込みます。表示には外部ネットワークが必要ですが、地図タイルを取得できなくても数値ダッシュボードは動作します。書体はGoogle Fontsから読み込みます。
+地図タイルはAPIキー不要のOpenStreetMap標準タイルから読み込みます。表示には外部ネットワークが必要ですが、地図タイルを取得できなくても数値ダッシュボードは動作します。書体はGoogle Fontsから読み込みます。
 
 統合元に含まれていたManus用の解析スクリプトは読み込みません。Manus用の開発プラグインも、GitHub Pages向けビルドでは無効化しています。

@@ -21,8 +21,9 @@
   Verify routing under `/Android_Sensor_BLE/WebUI_BLE_Dashboard/` and mock BLE
   notifications for complete, fragmented and concatenated JSON objects.
   Also verify disconnect and the visible unsupported-browser error.
-  Its map tiles come from CARTO/OpenStreetMap and fonts from Google Fonts;
-  mock the tile images for repeatable rendering checks. Pages builds must not
+  Its map tiles come from the standard OpenStreetMap tile service and need no
+  API key; fonts come from Google Fonts. Mock the tile images for repeatable
+  rendering checks. Pages builds must not
   request Manus or analytics endpoints. Keep its wouter patch byte-identical
   and exclude `WebUI_BLE_Dashboard/patches/**` from whitespace-only checks.
 - Globe GPS regression: mock BLE with latitude 43.065 / longitude 141.3068,

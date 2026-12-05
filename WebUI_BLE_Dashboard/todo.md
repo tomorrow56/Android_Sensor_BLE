@@ -1,3 +1,3 @@
-- [ ] `MapCard.tsx` の `TileLayer` URLを明るいデザイン（OpenStreetMap標準またはCartoDB Positron）に変更する
+- [x] `MapCard.tsx` の `TileLayer` URLをOpenStreetMap標準タイルに変更する
 - [ ] 地図上のテキストやオーバーレイの視認性を調整する（必要に応じて）
 - [ ] 動作確認を行う
