@@ -1,0 +1,64 @@
+name: Deploy WebUI samples to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'WebUI/**'
+      - 'WebUI_*/**'
+      - '.nojekyll'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b
+      - name: Prepare static samples
+        run: |
+          mkdir _site
+          cp -R WebUI WebUI_Cube WebUI_Sonification WebUI_KineticArt WebUI_DigitalTwin _site/
+          cp .nojekyll _site/
+          cat > _site/index.html <<'HTML'
+          <!doctype html>
+          <html lang="ja">
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>Android Sensor BLE — WebUI samples</title>
+          <h1>Android Sensor BLE — WebUI samples</h1>
+          <p>BLE接続にはPC版ChromeまたはEdgeをご利用ください。</p>
+          <ul>
+            <li><a href="WebUI/">データ表示・CSV</a></li>
+            <li><a href="WebUI_Cube/">3Dキューブ</a></li>
+            <li><a href="WebUI_Sonification/">波形・音響合成</a></li>
+            <li><a href="WebUI_KineticArt/">KineticArt</a></li>
+            <li><a href="WebUI_DigitalTwin/">DigitalTwin</a></li>
+          </ul>
+          </html>
+          HTML
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e

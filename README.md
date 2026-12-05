@@ -230,7 +230,10 @@ Vercelでは既存のトップページ（Cube）とルーティングを維持�
 ### GitHub Pages
 
 5種類とも静的Webアプリなので、GitHub Pagesで実行できます。
-`.nojekyll`でJekyll処理を無効にして、そのまま配信します。
+[デモ一覧](https://tomorrow56.github.io/Android_Sensor_BLE/)から選択できます。
+GitHub ActionsでWebUIの5ディレクトリだけを公開用にまとめ、
+`.nojekyll`でJekyll処理を無効にして配信します。
+Androidのビルド成果物やシンボリックリンクは公開対象に含めません。
 
 - [データ表示・CSV](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI/)
 - [3Dキューブ](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_Cube/)
