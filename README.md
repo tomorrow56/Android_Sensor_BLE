@@ -148,7 +148,7 @@ Androidスマートフォンの内部センサーの値を **Bluetooth Low Energ
 
 ## Web可視化デモ
 
-このプロジェクトには、6種類のWebUIサンプルが含まれています。
+このプロジェクトには、7種類のWebUIサンプルが含まれています。
 
 **[公開デモ一覧を開く](https://tomorrow56.github.io/Android_Sensor_BLE/)**
 
@@ -160,6 +160,7 @@ Androidスマートフォンの内部センサーの値を **Bluetooth Low Energ
 | WebUI_KineticArt | センサー連動のジェネラティブアート | [開く](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_KineticArt/) |
 | WebUI_DigitalTwin | 3Dスマートフォン・環境ダッシュボード | [開く](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_DigitalTwin/) |
 | WebUI_Globe | BLE連動3D地球儀・国情報・天気 | [開く](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_Globe/) |
+| WebUI_BLE_Dashboard | カード形式の数値・GPS地図ダッシュボード | [開く](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_BLE_Dashboard/) |
 
 PCへのインストールは不要です。BLE接続にはAndroid側のアプリが必要です。
 ローカル実行の手順は下記を参照してください。
@@ -220,6 +221,17 @@ IMUセンサーデータを3Dキューブで可視化するインタラクティ
 - **実機なし**: 自動回転とマウス・タッチで操作可能
 - **詳細・ビルド方法**: [WebUI_Globe/README.md](WebUI_Globe/README.md)
 
+### WebUI_BLE_Dashboard - センサー環境ダッシュボード
+
+照度・近接・移動速度と4種類の3軸センサーをカード形式で表示し、GPS位置をOpenStreetMapに表示します。
+分割または連結されて届いたBLE JSON通知を再構成して表示します。
+
+- **場所**: `WebUI_BLE_Dashboard/`
+- **統合元**: [Android_BLE_Sensor_Dashboard](https://github.com/tomorrow56/Android_BLE_Sensor_Dashboard)
+- **取り込み元コミット**: `0cbb388`
+- **技術**: React・TypeScript・Leaflet・Vite
+- **詳細・ビルド方法**: [WebUI_BLE_Dashboard/README.md](WebUI_BLE_Dashboard/README.md)
+
 ### 共通の実行方法
 
 各サンプルはWeb Bluetooth APIでAndroidデバイスに直接接続します。
@@ -243,10 +255,10 @@ Vercel自動デプロイを停止しています。既存のデプロイは削�
 
 ### GitHub Pages
 
-6種類ともGitHub Pagesで実行できます。GlobeはViteで静的ファイルへビルドします。
+7種類ともGitHub Pagesで実行できます。GlobeとBLE DashboardはViteで静的ファイルへビルドします。
 [デモ一覧](https://tomorrow56.github.io/Android_Sensor_BLE/)から選択できます。
 一覧ページのソースはルートの`index.html`です。
-GitHub Actionsで一覧ページ・既存5デモ・Globeのビルド成果物を公開用にまとめ、
+GitHub Actionsで一覧ページ・既存5デモ・GlobeとBLE Dashboardのビルド成果物を公開用にまとめ、
 `.nojekyll`でJekyll処理を無効にして配信します。
 Androidのビルド成果物やシンボリックリンクは公開対象に含めません。
 
@@ -256,9 +268,11 @@ Androidのビルド成果物やシンボリックリンクは公開対象に含�
 - [KineticArt](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_KineticArt/)
 - [DigitalTwin](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_DigitalTwin/)
 - [3D地球儀](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_Globe/)
+- [BLE Dashboard](https://tomorrow56.github.io/Android_Sensor_BLE/WebUI_BLE_Dashboard/)
 
-Globeのローカル開発は`WebUI_Globe/`で`pnpm install --frozen-lockfile`、
-`pnpm dev`を実行してください。国情報・天気は外部APIの利用可否に依存します。
+Globeのローカル開発は`WebUI_Globe/`、BLE Dashboardのローカル開発は
+`WebUI_BLE_Dashboard/`で`pnpm install --frozen-lockfile`、`pnpm dev`を実行してください。
+国情報・天気・地図タイルは外部サービスの利用可否に依存します。
 
 `vercel.json`の短縮URLはGitHub Pagesでは適用されません。
 上記のディレクトリURLを使用してください。CubeのThree.jsはCDNから読み込むため、
@@ -276,6 +290,9 @@ Globeのローカル開発は`WebUI_Globe/`で`pnpm install --frozen-lockfile`�
   既存実装のJSON受信修正（`lastIndexOf('}')`）も保持しています。
 - [WebUI_DigitalTwin](https://github.com/tomorrow56/WebUI_DigitalTwin):
   `de8ba40`（2026-04-05）を取り込み。描画に必要な`three.min.js`も同梱しています。
+- [Android_BLE_Sensor_Dashboard](https://github.com/tomorrow56/Android_BLE_Sensor_Dashboard):
+  `0cbb388`を`WebUI_BLE_Dashboard/`として取り込み。GitHub Pages用のベースパス、
+  BLE JSON通知の再構成、接続エラー表示を追加しています。
 
 既存のWebUI、Cube、Sonificationは別の用途のサンプルとして残しています。
 統合元リポジトリの内容は変更していません。
@@ -356,6 +373,14 @@ Android_Sensor_BLE/
 │   ├── index.html
 │   ├── app.js
 │   ├── three.min.js
+│   └── README.md
+├── WebUI_Globe/                                # React/Vite製3D地球儀
+│   ├── client/
+│   ├── patches/
+│   └── README.md
+├── WebUI_BLE_Dashboard/                        # React/Vite製センサーダッシュボード
+│   ├── client/
+│   ├── patches/
 │   └── README.md
 ├── index.html                                  # GitHub Pagesのデモ一覧
 ├── vercel.json                                 # 既存Vercel用ルーティング

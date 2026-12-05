@@ -13,6 +13,18 @@
   Keep its upstream wouter patch byte-identical to match the lockfile; unified
   diff context includes significant whitespace. Exclude `WebUI_Globe/patches/**`
   from whitespace-only diff checks.
+- WebUI_BLE_Dashboard is imported from Android_BLE_Sensor_Dashboard at
+  `0cbb3880337affc518afda5323552e28a1cb0709` and also needs Node.js 22 /
+  pnpm 10.4.1. In its directory run `pnpm install --frozen-lockfile`,
+  `pnpm check`, then `GITHUB_PAGES=true pnpm exec vite build`.
+  Pages publishes its `dist/public/index.html` and `assets/` only.
+  Verify routing under `/Android_Sensor_BLE/WebUI_BLE_Dashboard/` and mock BLE
+  notifications for complete, fragmented and concatenated JSON objects.
+  Also verify disconnect and the visible unsupported-browser error.
+  Its map tiles come from CARTO/OpenStreetMap and fonts from Google Fonts;
+  mock the tile images for repeatable rendering checks. Pages builds must not
+  request Manus or analytics endpoints. Keep its wouter patch byte-identical
+  and exclude `WebUI_BLE_Dashboard/patches/**` from whitespace-only checks.
 - Globe GPS regression: mock BLE with latitude 43.065 / longitude 141.3068,
   stationary gyro and tilted gravity, then repeat without a gyro. Check initial
   centering, manual recentering, continued sensor operation and paused packets.

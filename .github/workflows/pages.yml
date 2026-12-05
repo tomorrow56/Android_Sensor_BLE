@@ -27,13 +27,23 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+      - name: Install pnpm
+        run: npm install --global pnpm@10.4.1
       - name: Install globe dependencies
         working-directory: WebUI_Globe
-        run: |
-          npm install --global pnpm@10.4.1
-          pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile
       - name: Build globe for GitHub Pages
         working-directory: WebUI_Globe
+        env:
+          GITHUB_PAGES: 'true'
+        run: |
+          pnpm check
+          pnpm exec vite build
+      - name: Install BLE dashboard dependencies
+        working-directory: WebUI_BLE_Dashboard
+        run: pnpm install --frozen-lockfile
+      - name: Build BLE dashboard for GitHub Pages
+        working-directory: WebUI_BLE_Dashboard
         env:
           GITHUB_PAGES: 'true'
         run: |
@@ -46,6 +56,9 @@ jobs:
           mkdir _site/WebUI_Globe
           cp WebUI_Globe/dist/public/index.html _site/WebUI_Globe/
           cp -R WebUI_Globe/dist/public/assets WebUI_Globe/dist/public/images WebUI_Globe/dist/public/data _site/WebUI_Globe/
+          mkdir _site/WebUI_BLE_Dashboard
+          cp WebUI_BLE_Dashboard/dist/public/index.html _site/WebUI_BLE_Dashboard/
+          cp -R WebUI_BLE_Dashboard/dist/public/assets _site/WebUI_BLE_Dashboard/
           cp .nojekyll _site/
           cp index.html _site/
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
