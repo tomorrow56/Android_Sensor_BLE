@@ -38,6 +38,26 @@
         app:layout_constraintTop_toBottomOf="@id/samplingRateLabel"
         android:layout_marginTop="8dp" />
 
+    <TextView
+        android:id="@+id/txModeLabel"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:labelFor="@id/txModeSpinner"
+        android:text="送信形式:"
+        android:textSize="16sp"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/samplingRateSpinner"
+        android:layout_marginTop="16dp" />
+
+    <Spinner
+        android:id="@+id/txModeSpinner"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/txModeLabel"
+        android:layout_marginTop="8dp" />
+
     <Button
         android:id="@+id/startButton"
         android:layout_width="0dp"
@@ -46,7 +66,7 @@
         android:textSize="18sp"
         app:layout_constraintEnd_toStartOf="@id/stopButton"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/samplingRateSpinner"
+        app:layout_constraintTop_toBottomOf="@id/txModeSpinner"
         android:layout_marginTop="16dp"
         android:layout_marginEnd="8dp" />
 
@@ -59,7 +79,7 @@
         android:enabled="false"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toEndOf="@id/startButton"
-        app:layout_constraintTop_toBottomOf="@id/samplingRateSpinner"
+        app:layout_constraintTop_toBottomOf="@id/txModeSpinner"
         android:layout_marginTop="16dp"
         android:layout_marginStart="8dp" />
 

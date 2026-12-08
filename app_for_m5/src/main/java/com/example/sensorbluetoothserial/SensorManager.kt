@@ -11,6 +11,15 @@ import android.location.LocationManager
 import android.os.Bundle
 import androidx.core.content.ContextCompat
 
+data class ImuSnapshot(
+    val gyroTsMs: Long,
+    val accel: AccelerometerData?,
+    val gyro: GyroscopeData?,
+    val gravity: GravityData?,
+    val accelAgeMs: Int,
+    val gravityAgeMs: Int
+)
+
 class SensorDataManager(private val context: Context) : SensorEventListener, LocationListener {
     
     private val sensorManager: AndroidSensorManager = 
@@ -33,6 +42,11 @@ class SensorDataManager(private val context: Context) : SensorEventListener, Loc
     private var currentProximity: ProximityData? = null
     private var currentGravity: GravityData? = null
     
+    private var accelTsMs: Long? = null
+    private var gyroTsMs: Long? = null
+    private var gravityTsMs: Long? = null
+    var onGyroSample: ((ImuSnapshot) -> Unit)? = null
+
     var samplingRateUs: Int = AndroidSensorManager.SENSOR_DELAY_NORMAL
         set(value) {
             field = value
@@ -53,32 +67,25 @@ class SensorDataManager(private val context: Context) : SensorEventListener, Loc
         gravitySensor = sensorManager.getDefaultSensor(Sensor.TYPE_GRAVITY)
     }
     
+    private fun register(sensor: Sensor?) {
+        sensor ?: return
+        try {
+            sensorManager.registerListener(this, sensor, samplingRateUs)
+        } catch (e: SecurityException) {
+            // 高サンプリング権限がない環境では200Hz周期に落として続行する
+            sensorManager.registerListener(this, sensor, 5000)
+        }
+    }
+
     fun start() {
         if (isStarted) return
-        
-        accelerometerSensor?.let {
-            sensorManager.registerListener(this, it, samplingRateUs)
-        }
-        
-        gyroscopeSensor?.let {
-            sensorManager.registerListener(this, it, samplingRateUs)
-        }
-        
-        lightSensor?.let {
-            sensorManager.registerListener(this, it, samplingRateUs)
-        }
-        
-        magnetometerSensor?.let {
-            sensorManager.registerListener(this, it, samplingRateUs)
-        }
-        
-        proximitySensor?.let {
-            sensorManager.registerListener(this, it, samplingRateUs)
-        }
-        
-        gravitySensor?.let {
-            sensorManager.registerListener(this, it, samplingRateUs)
-        }
+
+        register(accelerometerSensor)
+        register(gyroscopeSensor)
+        register(lightSensor)
+        register(magnetometerSensor)
+        register(proximitySensor)
+        register(gravitySensor)
         
         try {
             if (ContextCompat.checkSelfPermission(
@@ -102,11 +109,30 @@ class SensorDataManager(private val context: Context) : SensorEventListener, Loc
     
     fun stop() {
         if (!isStarted) return
-        
-        sensorManager.unregisterListener(this)
-        locationManager.removeUpdates(this)
-        
-        isStarted = false
+
+        try {
+            sensorManager.unregisterListener(this)
+            locationManager.removeUpdates(this)
+        } finally {
+            accelTsMs = null
+            gyroTsMs = null
+            gravityTsMs = null
+            isStarted = false
+        }
+    }
+
+    fun getImuSnapshot(): ImuSnapshot? {
+        val gyroTime = gyroTsMs ?: return null
+        val accelTime = accelTsMs
+        val gravityTime = gravityTsMs
+        return ImuSnapshot(
+            gyroTsMs = gyroTime,
+            accel = if (accelTime != null) currentAccelerometer else null,
+            gyro = currentGyroscope,
+            gravity = if (gravityTime != null) currentGravity else null,
+            accelAgeMs = accelTime?.let { (gyroTime - it).coerceIn(0L, 255L).toInt() } ?: 255,
+            gravityAgeMs = gravityTime?.let { (gyroTime - it).coerceIn(0L, 255L).toInt() } ?: 255
+        )
     }
     
     fun getCurrentData(): SensorData {
@@ -131,6 +157,7 @@ class SensorDataManager(private val context: Context) : SensorEventListener, Loc
                         y = it.values[1],
                         z = it.values[2]
                     )
+                    accelTsMs = it.timestamp / 1_000_000L
                 }
                 Sensor.TYPE_GYROSCOPE -> {
                     currentGyroscope = GyroscopeData(
@@ -138,6 +165,8 @@ class SensorDataManager(private val context: Context) : SensorEventListener, Loc
                         y = it.values[1],
                         z = it.values[2]
                     )
+                    gyroTsMs = it.timestamp / 1_000_000L
+                    onGyroSample?.let { callback -> getImuSnapshot()?.let(callback) }
                 }
                 Sensor.TYPE_LIGHT -> {
                     currentLight = LightData(lux = it.values[0])
@@ -158,7 +187,9 @@ class SensorDataManager(private val context: Context) : SensorEventListener, Loc
                         y = it.values[1],
                         z = it.values[2]
                     )
+                    gravityTsMs = it.timestamp / 1_000_000L
                 }
+                else -> Unit
             }
         }
     }

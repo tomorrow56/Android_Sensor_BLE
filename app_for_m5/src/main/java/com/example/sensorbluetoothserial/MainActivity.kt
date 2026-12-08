@@ -16,6 +16,8 @@ import android.os.Looper
 import android.os.PowerManager
 import android.view.Menu
 import android.view.MenuItem
+import android.view.View
+import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.Spinner
@@ -31,6 +33,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var startButton: Button
     private lateinit var stopButton: Button
     private lateinit var samplingRateSpinner: Spinner
+    private lateinit var txModeSpinner: Spinner
     private lateinit var accelerometerText: TextView
     private lateinit var gyroscopeText: TextView
     private lateinit var lightText: TextView
@@ -41,6 +44,7 @@ class MainActivity : AppCompatActivity() {
     
     private var blePeripheralService: BlePeripheralService? = null
     private var serviceBound = false
+    private var pendingStart = false
     
     private val handler = Handler(Looper.getMainLooper())
     private var updateRunnable: Runnable? = null
@@ -51,9 +55,15 @@ class MainActivity : AppCompatActivity() {
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val binder = service as BlePeripheralService.LocalBinder
-            blePeripheralService = binder.getService()
+            val peripheralService = binder.getService()
+            blePeripheralService = peripheralService
             serviceBound = true
+            if (peripheralService.isCollecting()) startUIUpdate()
             updateUI()
+            if (pendingStart) {
+                pendingStart = false
+                startDataCollection()
+            }
         }
         
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -70,6 +80,7 @@ class MainActivity : AppCompatActivity() {
         startButton = findViewById(R.id.startButton)
         stopButton = findViewById(R.id.stopButton)
         samplingRateSpinner = findViewById(R.id.samplingRateSpinner)
+        txModeSpinner = findViewById(R.id.txModeSpinner)
         accelerometerText = findViewById(R.id.accelerometerText)
         gyroscopeText = findViewById(R.id.gyroscopeText)
         lightText = findViewById(R.id.lightText)
@@ -79,6 +90,7 @@ class MainActivity : AppCompatActivity() {
         gravityText = findViewById(R.id.gravityText)
         
         setupSamplingRateSpinner()
+        setupTxModeSpinner()
         setupButtons()
         checkPermissions()
         
@@ -114,6 +126,20 @@ class MainActivity : AppCompatActivity() {
         samplingRateSpinner.setSelection(3) // デフォルト10Hz
     }
     
+    private fun setupTxModeSpinner() {
+        val modes = arrayOf("JSON", "Binary IMU (32B)")
+        val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, modes)
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        txModeSpinner.adapter = adapter
+        txModeSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (position == 1) samplingRateSpinner.setSelection(6)
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+    }
+
     private fun setupButtons() {
         startButton.setOnClickListener {
             if (checkPermissions()) {
@@ -130,7 +156,11 @@ class MainActivity : AppCompatActivity() {
     
     private fun startDataCollection() {
         if (!serviceBound) {
-            Toast.makeText(this, "サービスが準備できていません", Toast.LENGTH_SHORT).show()
+            // サービスが死んでいた場合は再bindし、接続でき次第自動で開始する
+            pendingStart = true
+            val intent = Intent(this, BlePeripheralService::class.java)
+            bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
+            Toast.makeText(this, "サービスに再接続しています", Toast.LENGTH_SHORT).show()
             return
         }
         
@@ -154,7 +184,16 @@ class MainActivity : AppCompatActivity() {
         }
         
         // データ収集を開始
-        blePeripheralService?.startDataCollection(samplingIntervalMs)
+        val txMode = if (txModeSpinner.selectedItemPosition == 1) TxMode.BINARY else TxMode.JSON
+        blePeripheralService?.startDataCollection(samplingIntervalMs, txMode)
+        if (blePeripheralService?.isCollecting() != true) {
+            val error = blePeripheralService?.lastStartError
+            Toast.makeText(
+                this,
+                if (error != null) "開始に失敗しました: $error" else "開始に失敗しました",
+                Toast.LENGTH_LONG
+            ).show()
+        }
         
         // スリープを無効化
         acquireWakeLock()
@@ -168,10 +207,10 @@ class MainActivity : AppCompatActivity() {
     
     private fun stopDataCollection() {
         blePeripheralService?.stopDataCollection()
-        
-        // サービスを停止
-        val intent = Intent(this, BlePeripheralService::class.java)
-        stopService(intent)
+
+        // サービス自体は残し、フォアグラウンド表示だけ外す
+        // (stopServiceで破棄/再生成の競合を避け、再開始を確実にする)
+        blePeripheralService?.stopForegroundService()
         
         // UI更新を停止
         stopUIUpdate()
@@ -184,9 +223,11 @@ class MainActivity : AppCompatActivity() {
     }
     
     private fun startUIUpdate() {
+        if (updateRunnable != null) return
         updateRunnable = object : Runnable {
             override fun run() {
                 updateSensorDisplay()
+                updateStatusText()
                 handler.postDelayed(this, 100) // 100msごとに更新
             }
         }
@@ -269,6 +310,7 @@ class MainActivity : AppCompatActivity() {
         startButton.isEnabled = !isCollecting
         stopButton.isEnabled = isCollecting
         samplingRateSpinner.isEnabled = !isCollecting
+        txModeSpinner.isEnabled = !isCollecting
         
         // ステータステキストの更新
         updateStatusText()
@@ -278,11 +320,18 @@ class MainActivity : AppCompatActivity() {
         val isCollecting = blePeripheralService?.isCollecting() ?: false
         val isSleepDisabled = wakeLock?.isHeld ?: false
         
-        statusText.text = when {
+        val status = when {
             isCollecting && isSleepDisabled -> "データ収集中 (スリープ無効)"
             isCollecting -> "データ収集中"
             isSleepDisabled -> "停止中 (スリープ無効)"
             else -> "停止中"
+        }
+        val txStats = blePeripheralService?.getTxStats()
+        val startError = blePeripheralService?.lastStartError
+        statusText.text = when {
+            txStats != null -> "$status\n$txStats"
+            startError != null -> "$status\n開始エラー: $startError"
+            else -> status
         }
     }
     
