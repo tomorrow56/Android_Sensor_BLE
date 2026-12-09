@@ -47,6 +47,21 @@ class SensorDataManager(private val context: Context) : SensorEventListener, Loc
     private var gravityTsMs: Long? = null
     var onGyroSample: ((ImuSnapshot) -> Unit)? = null
 
+    @Volatile var gyroEvents = 0L
+        private set
+    @Volatile var maxGyroTsJumpMs = 0L
+        private set
+    @Volatile var maxGyroWallGapMs = 0L
+        private set
+    private var lastGyroWallMs: Long? = null
+
+    fun resetGyroDiagnostics() {
+        gyroEvents = 0
+        maxGyroTsJumpMs = 0
+        maxGyroWallGapMs = 0
+        lastGyroWallMs = null
+    }
+
     var samplingRateUs: Int = AndroidSensorManager.SENSOR_DELAY_NORMAL
         set(value) {
             field = value
@@ -165,7 +180,22 @@ class SensorDataManager(private val context: Context) : SensorEventListener, Loc
                         y = it.values[1],
                         z = it.values[2]
                     )
-                    gyroTsMs = it.timestamp / 1_000_000L
+                    val tsMs = it.timestamp / 1_000_000L
+                    // 診断: センサーハブのバッチ配送/時刻ジャンプを検出する
+                    gyroEvents++
+                    val prevTs = gyroTsMs
+                    if (prevTs != null) {
+                        val jump = tsMs - prevTs
+                        if (jump > maxGyroTsJumpMs) maxGyroTsJumpMs = jump
+                    }
+                    val wallNow = android.os.SystemClock.elapsedRealtime()
+                    val prevWall = lastGyroWallMs
+                    if (prevWall != null) {
+                        val gap = wallNow - prevWall
+                        if (gap > maxGyroWallGapMs) maxGyroWallGapMs = gap
+                    }
+                    lastGyroWallMs = wallNow
+                    gyroTsMs = tsMs
                     onGyroSample?.let { callback -> getImuSnapshot()?.let(callback) }
                 }
                 Sensor.TYPE_LIGHT -> {

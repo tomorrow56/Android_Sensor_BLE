@@ -44,6 +44,8 @@ class BlePeripheralService : Service() {
     private var sensorCharacteristic: BluetoothGattCharacteristic? = null
     private val devicesLock = Any()
     private val connectedDevices = mutableMapOf<BluetoothDevice, Int>()
+    private val subscribedDevices = mutableSetOf<BluetoothDevice>()
+    private val notifyFailures = mutableMapOf<BluetoothDevice, Int>()
     private val DEFAULT_MTU = 23  // BLE 4.0のデフォルトMTU
     private val ATT_HEADER_SIZE = 3  // ATTヘッダーサイズ
 
@@ -67,8 +69,12 @@ class BlePeripheralService : Service() {
                 }
             } else if (newState == android.bluetooth.BluetoothProfile.STATE_DISCONNECTED) {
                 Log.i(TAG, "Device disconnected: ${device?.address}")
-                device?.let { 
-                    synchronized(devicesLock) { connectedDevices.remove(it) }
+                device?.let {
+                    synchronized(devicesLock) {
+                        connectedDevices.remove(it)
+                        subscribedDevices.remove(it)
+                        notifyFailures.remove(it)
+                    }
                 }
             }
         }
@@ -101,7 +107,11 @@ class BlePeripheralService : Service() {
                 }
                 val isEnabled = value?.contentEquals(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) ?: false
                 Log.i(TAG, "Notification for ${device?.address} is now ${if (isEnabled) "enabled" else "disabled"}")
-                // ここでNotificationの有効/無効を管理するフラグを設定することも可能だが、今回はシンプルに実装
+                device?.let {
+                    synchronized(devicesLock) {
+                        if (isEnabled) subscribedDevices.add(it) else subscribedDevices.remove(it)
+                    }
+                }
             } else {
                 if (responseNeeded) {
                     gattServer?.sendResponse(device, requestId, android.bluetooth.BluetoothGatt.GATT_FAILURE, offset, null)
@@ -117,10 +127,12 @@ class BlePeripheralService : Service() {
     private var isRunning = false
     private var txMode = TxMode.JSON
     private var lastSentTsMs: Long? = null
+    private var lastSentWallMs: Long? = null
     private var binarySeq = 0
     private var binarySent = 0L
     private var binaryDropped = 0L
     private var jsonSent = 0L
+    private var burstSuppressed = 0L
     private var previousNotifyFailed = false
     
     inner class LocalBinder : Binder() {
@@ -209,7 +221,15 @@ class BlePeripheralService : Service() {
             sensorDataManager?.start()
             
             if (txMode == TxMode.BINARY) {
-                sensorDataManager?.onGyroSample = { sendBinaryData(it, samplingIntervalMs) }
+                // ジャイロイベント駆動ではなく実時間タイマーで送る。
+                // センサーハブのバッチ配送や時刻ジャンプに送信ペースを乱されないため。
+                sensorDataManager?.resetGyroDiagnostics()
+                timer = Timer()
+                timer?.scheduleAtFixedRate(object : TimerTask() {
+                    override fun run() {
+                        sensorDataManager?.getImuSnapshot()?.let { sendBinaryData(it, samplingIntervalMs) }
+                    }
+                }, 0, samplingIntervalMs)
             } else {
                 // タイマーでデータを定期的に送信
                 timer = Timer()
@@ -242,10 +262,12 @@ class BlePeripheralService : Service() {
         Log.d(TAG, "Stopping data collection")
         sensorDataManager?.onGyroSample = null
         lastSentTsMs = null
+        lastSentWallMs = null
         binarySeq = 0
         binarySent = 0
         binaryDropped = 0
         jsonSent = 0
+        burstSuppressed = 0
         previousNotifyFailed = false
         
         try {
@@ -278,20 +300,27 @@ class BlePeripheralService : Service() {
 
     fun getTxStats(): String? {
         if (!isRunning) return null
-        val devices = synchronized(devicesLock) { connectedDevices.size }
+        val devices = synchronized(devicesLock) { subscribedDevices.size }
         return if (txMode == TxMode.BINARY) {
-            "Sent: $binarySent / Dropped: $binaryDropped / Devices: $devices"
+            val diag = sensorDataManager?.let {
+                "GyroEvents: ${it.gyroEvents} / MaxTsJump: ${it.maxGyroTsJumpMs}ms / MaxWallGap: ${it.maxGyroWallGapMs}ms"
+            } ?: ""
+            "Sent: $binarySent / Dropped: $binaryDropped / Devices: $devices\nStaleRepeats: $burstSuppressed\n$diag"
         } else {
             "Sent(JSON): $jsonSent / Devices: $devices"
         }
     }
 
     private fun sendBinaryData(snapshot: ImuSnapshot, intervalMs: Long) {
-        val lastTs = lastSentTsMs
-        if (lastTs != null && snapshot.gyroTsMs - lastTs < intervalMs) return
+        // タイマー駆動なので間引きは不要。前回と同じジャイロ時刻なら
+        // 新しいサンプルが来ていない(ハブのバッチ待ち)として数える。
+        if (snapshot.gyroTsMs == lastSentTsMs) burstSuppressed++
+        val wallNow = android.os.SystemClock.elapsedRealtime()
         val server = gattServer ?: return
         val characteristic = sensorCharacteristic ?: return
-        val devices = synchronized(devicesLock) { connectedDevices.toMap() }
+        val devices = synchronized(devicesLock) {
+            connectedDevices.filterKeys { it in subscribedDevices }
+        }
         if (devices.isEmpty()) return
 
         var flags = 0
@@ -304,6 +333,7 @@ class BlePeripheralService : Service() {
             flags, snapshot.accelAgeMs, snapshot.gravityAgeMs
         )
         lastSentTsMs = snapshot.gyroTsMs
+        lastSentWallMs = wallNow
         binarySeq = (binarySeq + 1) and 0xFFFF
         previousNotifyFailed = false
 
@@ -332,7 +362,20 @@ class BlePeripheralService : Service() {
                     previousNotifyFailed = true
                     binaryDropped++
                     Log.w(TAG, "Binary notification failed for ${device.address} at offset $offset")
+                    // 応答のないデバイス(幽霊接続)は繰り返し失敗したら外す
+                    synchronized(devicesLock) {
+                        val failures = (notifyFailures[device] ?: 0) + 1
+                        notifyFailures[device] = failures
+                        if (failures >= 20) {
+                            connectedDevices.remove(device)
+                            subscribedDevices.remove(device)
+                            notifyFailures.remove(device)
+                            Log.w(TAG, "Removed unresponsive device ${device.address}")
+                        }
+                    }
                     break
+                } else {
+                    synchronized(devicesLock) { notifyFailures.remove(device) }
                 }
                 offset = end
             }

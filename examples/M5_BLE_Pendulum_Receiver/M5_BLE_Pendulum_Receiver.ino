@@ -46,6 +46,7 @@ static uint8_t stream[32];
 static size_t streamSize = 0;
 static std::atomic<uint32_t> packetsOk{0};
 static std::atomic<uint32_t> crcErrors{0};
+static std::atomic<uint32_t> queueDrops{0};
 static uint32_t seqGaps = 0;
 static uint16_t previousSeq = 0;
 static bool havePacket = false;
@@ -100,7 +101,8 @@ static void notifyCallback(NimBLERemoteCharacteristic*, uint8_t* bytes, size_t l
         PITCH_SIGN * readI16(stream + 14 + 2 * GYRO_AXIS) / 512.0f * RAD_TO_DEG_F
       };
       ++packetsOk;
-      xQueueSend(packetQueue, &packet, 0);  // Never block BLE. Overruns show up as sequence gaps.
+      // Never block BLE. Count overruns separately from air-side sequence gaps.
+      if (xQueueSend(packetQueue, &packet, 0) != pdTRUE) ++queueDrops;
       streamSize = 0;
     } else {
       if (stream[1] == 0x01) ++crcErrors;
@@ -132,9 +134,10 @@ static bool connectToPhone(const NimBLEAddress& address) {
     Serial.println("# BLE connection failed");
     return false;
   }
-  const bool requested = pClient->updateConnParams(12, 24, 0, 400);
-  Serial.printf("# Connection parameter request %s, MTU=%u\n",
-                requested ? "submitted" : "failed", unsigned(pClient->getMTU()));
+  const bool requested = pClient->updateConnParams(6, 12, 0, 400);
+  Serial.printf("# Connection parameter request %s, MTU=%u, interval=%u (x1.25ms)\n",
+                requested ? "submitted" : "failed", unsigned(pClient->getMTU()),
+                unsigned(pClient->getConnInfo().getConnInterval()));
 
   auto* service = pClient->getService(serviceUUID);
   auto* characteristic = service ? service->getCharacteristic(charUUID) : nullptr;
@@ -219,9 +222,9 @@ static void updateDisplay(const char* state) {
 void setup() {
   M5.begin(M5.config());
   M5.Display.setTextSize(1);
-  Serial.begin(115200);
+  Serial.begin(921600);
   Serial.println("seq,recv_us,sensor_ts_ms,pitch_deg,rate_dps,seq_gaps_total");
-  packetQueue = xQueueCreate(64, sizeof(Packet));
+  packetQueue = xQueueCreate(256, sizeof(Packet));
   if (packetQueue == nullptr) {
     Serial.println("# Failed to allocate packet queue");
     updateDisplay("unavailable");
@@ -260,10 +263,25 @@ void loop() {
   if (subscribed) {
     Packet packet;
     // Bound the work per iteration even if the producer stays ahead of Serial.
-    for (size_t i = 0; i < 64 && xQueueReceive(packetQueue, &packet, 0) == pdTRUE; ++i) {
+    for (size_t i = 0; i < 256 && xQueueReceive(packetQueue, &packet, 0) == pdTRUE; ++i) {
       handlePacket(packet);
     }
+    static uint32_t statsMs = 0;
+    if (millis() - statsMs >= 5000) {
+      statsMs = millis();
+      Serial.printf("# stats ok=%lu gaps=%lu crc=%lu queue_drops=%lu qdepth=%u interval=%u\n",
+                    static_cast<unsigned long>(packetsOk.load()),
+                    static_cast<unsigned long>(seqGaps),
+                    static_cast<unsigned long>(crcErrors.load()),
+                    static_cast<unsigned long>(queueDrops.load()),
+                    unsigned(uxQueueMessagesWaiting(packetQueue)),
+                    unsigned(pClient ? pClient->getConnInfo().getConnInterval() : 0));
+    }
   } else {
+    if (havePacket) {
+      Serial.printf("# disconnected at %llu us\n",
+                    static_cast<unsigned long long>(esp_timer_get_time()));
+    }
     havePacket = false;
     havePitch = false;
     fault = true;

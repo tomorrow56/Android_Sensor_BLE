@@ -12,8 +12,8 @@ android {
         applicationId "com.example.sensorbluetoothserial.m5"
         minSdk 26 // Android 8.0 (Oreo)以降を推奨 (BLEのバックグラウンドスキャン要件のため)
         targetSdk 34
-        versionCode 1
-        versionName "1.0.0-m5"
+        versionCode 4
+        versionName "1.0.3-m5"
     }
     
     buildTypes {

@@ -97,7 +97,7 @@ class MainActivity : AppCompatActivity() {
         // WakeLockの準備
         val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
         wakeLock = powerManager.newWakeLock(
-            PowerManager.SCREEN_DIM_WAKE_LOCK,
+            PowerManager.PARTIAL_WAKE_LOCK,
             "SensorBLE::DataCollectionWakeLock"
         )
     }
