@@ -1,0 +1,42 @@
+diff --git a/firmware/main/apps/apps.h b/firmware/main/apps/apps.h
+index 77cc9b7..6ef13a5 100644
+--- a/firmware/main/apps/apps.h
++++ b/firmware/main/apps/apps.h
+@@ -12,3 +12,4 @@
+ #include "app_app_center/app_app_center.h"
+ #include "app_ezdata/app_ezdata.h"
+ #include "app_dance/app_dance.h"
++#include "app_imu_remote/app_imu_remote.h"
+diff --git a/firmware/main/main.cpp b/firmware/main/main.cpp
+index 4c1f20f..92c87f5 100644
+--- a/firmware/main/main.cpp
++++ b/firmware/main/main.cpp
+@@ -42,6 +42,7 @@ extern "C" void app_main(void)
+         hal_toggles::register_app_id(hal_toggles::App::Ezdata, GetMooncake().installApp(std::make_unique<AppEzdata>()));
+         hal_toggles::register_app_id(hal_toggles::App::Dance, GetMooncake().installApp(std::make_unique<AppDance>()));
+         GetMooncake().installApp(std::make_unique<AppSetup>());
++        GetMooncake().installApp(std::make_unique<AppImuRemote>());
+ 
+         // Main loop
+         while (1) {
+diff --git a/firmware/tests/CMakeLists.txt b/firmware/tests/CMakeLists.txt
+index df2ecb5..81e386c 100644
+--- a/firmware/tests/CMakeLists.txt
++++ b/firmware/tests/CMakeLists.txt
+@@ -16,3 +16,16 @@ target_include_directories(motion_math_test PRIVATE
+ target_compile_features(motion_math_test PRIVATE cxx_std_17)
+ 
+ add_test(NAME motion_math_test COMMAND $<TARGET_FILE:motion_math_test>)
++
++add_executable(imu_packet_test
++    imu_packet_test.cpp
++    ../main/apps/app_imu_remote/imu_packet.cpp
++)
++
++target_include_directories(imu_packet_test PRIVATE
++    ../main
++)
++
++target_compile_features(imu_packet_test PRIVATE cxx_std_17)
++
++add_test(NAME imu_packet_test COMMAND $<TARGET_FILE:imu_packet_test>)

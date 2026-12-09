@@ -1,0 +1,395 @@
+diff --git a/main/audio/audio_service.cc b/main/audio/audio_service.cc
+index 7f7582b..8fcbf11 100644
+--- a/main/audio/audio_service.cc
++++ b/main/audio/audio_service.cc
+@@ -1,5 +1,6 @@
+ #include "audio_service.h"
+ #include <esp_log.h>
++#include <esp_timer.h>
+ #include <cstring>
+ 
+ #define RATE_CVT_CFG(_src_rate, _dest_rate, _channel)                                        \
+@@ -133,13 +134,21 @@ void AudioService::Start() {
+         "audio_input", 2048 * 3, this, 8, &audio_input_task_handle_, 0);
+ 
+     /* Start the audio output task */
+-    xTaskCreate(
++    // Pin to core 1 with the codec: the progress callback touches the
++    // avatar display and would otherwise take FPU affinity on either core
++    // (local change 2026-12-09, same rationale as PR #145).
++#if CONFIG_FREERTOS_UNICORE
++    const BaseType_t audio_output_core = tskNO_AFFINITY;
++#else
++    const BaseType_t audio_output_core = 1;
++#endif
++    xTaskCreatePinnedToCore(
+         [](void* arg) {
+             AudioService* audio_service = (AudioService*)arg;
+             audio_service->AudioOutputTask();
+             vTaskDelete(NULL);
+         },
+-        "audio_output", 2048 * 2, this, 4, &audio_output_task_handle_);
++        "audio_output", 2048 * 2, this, 4, &audio_output_task_handle_, audio_output_core);
+ #else
+     /* Start the audio input task */
+     xTaskCreate(
+@@ -161,13 +170,25 @@ void AudioService::Start() {
+ #endif
+ 
+     /* Start the opus codec task */
+-    xTaskCreate(
++    // The codec uses the FPU, so ESP-IDF pins an unpinned task to whichever core
++    // it first runs on. When that is core 0, it shares the core with audio_input
++    // (AEC inside the AFE feed), gets too little CPU to decode in real time and
++    // playback stutters while core 1 still has idle time. Keep it on core 1.
++    // (m5stack/StackChan PR #145, applied locally 2026-12-09)
++#if CONFIG_FREERTOS_UNICORE
++    const BaseType_t opus_codec_core = tskNO_AFFINITY;
++#else
++    const BaseType_t opus_codec_core = 1;
++#endif
++    xTaskCreatePinnedToCore(
+         [](void* arg) {
+             AudioService* audio_service = (AudioService*)arg;
+             audio_service->OpusCodecTask();
+             vTaskDelete(NULL);
+         },
+-        "opus_codec", 2048 * 12, this, 2, &opus_codec_task_handle_);
++        // Priority 4 (was 2): decoding must stay ahead of real time even
++        // while AFE fetch (3) and avatar updates share core 1.
++        "opus_codec", 2048 * 12, this, 4, &opus_codec_task_handle_, opus_codec_core);
+ }
+ 
+ void AudioService::Stop() {
+@@ -324,13 +345,36 @@ void AudioService::AudioInputTask() {
+ }
+ 
+ void AudioService::AudioOutputTask() {
++    // Playback stall diagnostics (local change 2026-12-09): a stall is the
++    // output task waiting >20 ms for the next decoded frame mid-reply.
++    // decode_late counts stalls where compressed audio was already queued,
++    // i.e. the device was late decoding rather than the network late.
++    bool in_reply            = false;
++    int stall_count          = 0;
++    int stall_max_ms         = 0;
++    int decode_late_count    = 0;
++    int64_t last_stall_log_us = 0;
+     while (true) {
+         std::unique_lock<std::mutex> lock(audio_queue_mutex_);
++        const int64_t wait_start_us   = esp_timer_get_time();
++        const bool decode_queued      = !audio_decode_queue_.empty();
+         audio_queue_cv_.wait(
+             lock, [this]() { return !audio_playback_queue_.empty() || service_stopped_.load(); });
+         if (service_stopped_.load()) {
+             break;
+         }
++        if (in_reply) {
++            const int wait_ms = static_cast<int>((esp_timer_get_time() - wait_start_us) / 1000);
++            if (wait_ms > 20) {
++                ++stall_count;
++                if (decode_queued) {
++                    ++decode_late_count;
++                }
++                if (wait_ms > stall_max_ms) {
++                    stall_max_ms = wait_ms;
++                }
++            }
++        }
+ 
+         auto task = std::move(audio_playback_queue_.front());
+         audio_playback_queue_.pop_front();
+@@ -349,6 +393,7 @@ void AudioService::AudioOutputTask() {
+         }
+ 
+         codec_->OutputData(task.pcm);
++        in_reply = true;
+ 
+         /* Update the last output time */
+         last_output_time_ = std::chrono::steady_clock::now();
+@@ -370,8 +415,19 @@ void AudioService::AudioOutputTask() {
+         audio_queue_cv_.notify_all();
+         lock.unlock();
+ 
+-        if (notify_drained && callbacks_.on_playback_drained) {
+-            callbacks_.on_playback_drained();
++        if (notify_drained) {
++            in_reply = false;
++            if (callbacks_.on_playback_drained) {
++                callbacks_.on_playback_drained();
++            }
++        }
++        if (stall_count > 0 && esp_timer_get_time() - last_stall_log_us >= 5000000) {
++            last_stall_log_us = esp_timer_get_time();
++            ESP_LOGI(TAG, "playback stalls: n=%d max=%dms decode_late=%d", stall_count, stall_max_ms,
++                     decode_late_count);
++            stall_count       = 0;
++            stall_max_ms      = 0;
++            decode_late_count = 0;
+         }
+     }
+ 
+@@ -400,49 +456,72 @@ void AudioService::OpusCodecTask() {
+             audio_queue_cv_.notify_all();
+             lock.unlock();
+ 
+-            AudioTask task;
+-            task.type = kAudioTaskTypeDecodeToPlaybackQueue;
+-            task.timestamp = packet->timestamp;
+-            task.playback_id = packet->playback_id;
+-            task.media_position_ms = packet->media_position_ms;
+-
+             SetDecodeSampleRate(packet->sample_rate, packet->frame_duration);
+-            bool decoded = false;
+-            if (opus_decoder_ != nullptr) {
+-                task.pcm.resize(decoder_frame_size_);
++
++            // Packet-loss concealment (local change 2026-12-09): the MQTT
++            // protocol inserts empty-payload marker packets for sequence
++            // gaps; decode them as PLC frames so playback cadence holds
++            // instead of jumping straight to the next real frame.
++            const bool is_plc_marker = packet->payload.empty();
++
++            auto decode_frame = [this](const uint8_t* data, uint32_t len, bool plc,
++                                       std::vector<int16_t>& pcm_out) -> bool {
++                pcm_out.assign(decoder_frame_size_, 0);
+                 esp_audio_dec_in_raw_t raw = {
+-                    .buffer = (uint8_t*)(packet->payload.data()),
+-                    .len = (uint32_t)(packet->payload.size()),
+-                    .consumed = 0,
+-                    .frame_recover = ESP_AUDIO_DEC_RECOVERY_NONE,
++                    .buffer        = const_cast<uint8_t*>(data),
++                    .len           = len,
++                    .consumed      = 0,
++                    .frame_recover = plc ? ESP_AUDIO_DEC_RECOVERY_PLC : ESP_AUDIO_DEC_RECOVERY_NONE,
+                 };
+                 esp_audio_dec_out_frame_t out_frame = {
+-                    .buffer = (uint8_t*)(task.pcm.data()),
+-                    .len = (uint32_t)(task.pcm.size() * sizeof(int16_t)),
++                    .buffer       = (uint8_t*)(pcm_out.data()),
++                    .len          = (uint32_t)(pcm_out.size() * sizeof(int16_t)),
+                     .decoded_size = 0,
+                 };
+                 esp_audio_dec_info_t dec_info = {};
+                 std::unique_lock<std::mutex> decoder_lock(decoder_mutex_);
+                 auto ret = esp_opus_dec_decode(opus_decoder_, &raw, &out_frame, &dec_info);
+                 decoder_lock.unlock();
+-                if (ret == ESP_AUDIO_ERR_OK) {
+-                    task.pcm.resize(out_frame.decoded_size / sizeof(int16_t));
+-                    if (decoder_sample_rate_ != codec_->output_sample_rate() &&
+-                        output_resampler_ != nullptr) {
+-                        uint32_t target_size = 0;
+-                        esp_ae_rate_cvt_get_max_out_sample_num(output_resampler_, task.pcm.size(),
+-                                                               &target_size);
+-                        std::vector<int16_t> resampled(target_size);
+-                        uint32_t actual_output = target_size;
+-                        esp_ae_rate_cvt_process(output_resampler_, (esp_ae_sample_t)task.pcm.data(),
+-                                                task.pcm.size(), (esp_ae_sample_t)resampled.data(),
+-                                                &actual_output);
+-                        resampled.resize(actual_output);
+-                        task.pcm = std::move(resampled);
++                if (ret != ESP_AUDIO_ERR_OK || out_frame.decoded_size == 0) {
++                    if (!plc) {
++                        ESP_LOGE(TAG, "Failed to decode audio after resize, error code: %d", ret);
++                        return false;
+                     }
+-                    decoded = true;
++                    // PLC unsupported for this frame: fall back to silence so
++                    // the playback cadence still holds.
++                    pcm_out.assign(decoder_frame_size_, 0);
+                 } else {
+-                    ESP_LOGE(TAG, "Failed to decode audio after resize, error code: %d", ret);
++                    pcm_out.resize(out_frame.decoded_size / sizeof(int16_t));
++                }
++                if (decoder_sample_rate_ != codec_->output_sample_rate() &&
++                    output_resampler_ != nullptr) {
++                    uint32_t target_size = 0;
++                    esp_ae_rate_cvt_get_max_out_sample_num(output_resampler_, pcm_out.size(),
++                                                           &target_size);
++                    std::vector<int16_t> resampled(target_size);
++                    uint32_t actual_output = target_size;
++                    esp_ae_rate_cvt_process(output_resampler_, (esp_ae_sample_t)pcm_out.data(),
++                                            pcm_out.size(), (esp_ae_sample_t)resampled.data(),
++                                            &actual_output);
++                    resampled.resize(actual_output);
++                    pcm_out = std::move(resampled);
++                }
++                return true;
++            };
++
++            std::vector<AudioTask> tasks;
++            bool decoded = false;
++            if (opus_decoder_ != nullptr) {
++                AudioTask task;
++                task.type              = kAudioTaskTypeDecodeToPlaybackQueue;
++                task.timestamp         = packet->timestamp;
++                task.playback_id       = packet->playback_id;
++                task.media_position_ms = packet->media_position_ms;
++                decoded = decode_frame(packet->payload.data(),
++                                       static_cast<uint32_t>(packet->payload.size()), is_plc_marker,
++                                       task.pcm);
++                if (decoded) {
++                    tasks.push_back(std::move(task));
+                 }
+             } else {
+                 ESP_LOGE(TAG, "Audio decoder is not configured");
+@@ -450,7 +529,18 @@ void AudioService::OpusCodecTask() {
+ 
+             lock.lock();
+             if (decoded && generation == playback_generation_ && !service_stopped_.load()) {
+-                audio_playback_queue_.push_back(std::move(task));
++                for (size_t i = 0; i < tasks.size(); ++i) {
++                    const bool is_real = (i + 1 == tasks.size());
++                    // Reserve the last slot for the real frame; PLC fill is droppable.
++                    if (audio_playback_queue_.size() >=
++                        MAX_PLAYBACK_TASKS_IN_QUEUE - (is_real ? 0 : 1)) {
++                        if (is_real) {
++                            break;
++                        }
++                        continue;
++                    }
++                    audio_playback_queue_.push_back(std::move(tasks[i]));
++                }
+             }
+             decode_in_flight_ = false;
+             debug_statistics_.decode_count++;
+@@ -616,6 +706,11 @@ bool AudioService::PushPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket> pa
+                        audio_decode_queue_.size() < MAX_DECODE_PACKETS_IN_QUEUE;
+             });
+         } else {
++            static uint32_t dropped_packets = 0;
++            if ((++dropped_packets % 20) == 1) {
++                ESP_LOGW(TAG, "decode queue full, dropped %lu packets",
++                         static_cast<unsigned long>(dropped_packets));
++            }
+             return false;
+         }
+     }
+diff --git a/main/audio/audio_service.h b/main/audio/audio_service.h
+index f8b510f..e8698cd 100644
+--- a/main/audio/audio_service.h
++++ b/main/audio/audio_service.h
+@@ -39,8 +39,12 @@
+ 
+ #define OPUS_FRAME_DURATION_MS 60
+ #define MAX_ENCODE_TASKS_IN_QUEUE 2
+-#define MAX_PLAYBACK_TASKS_IN_QUEUE 2
+-#define MAX_DECODE_PACKETS_IN_QUEUE (1200 / OPUS_FRAME_DURATION_MS)
++// 6 frames x 60 ms of decoded audio cushion absorbs decode/network jitter;
++// 2 frames left playback exposed to any hiccup (local change 2026-12-09).
++#define MAX_PLAYBACK_TASKS_IN_QUEUE 6
++// 6 s of compressed audio: the server sends a reply sentence as a burst,
++// and a 1.2 s cap dropped most of it at the queue (local change 2026-12-09).
++#define MAX_DECODE_PACKETS_IN_QUEUE (6000 / OPUS_FRAME_DURATION_MS)
+ #define MAX_SEND_PACKETS_IN_QUEUE (2400 / OPUS_FRAME_DURATION_MS)
+ #define AUDIO_TESTING_MAX_DURATION_MS 10000
+ #define MAX_TIMESTAMPS_IN_QUEUE 3
+diff --git a/main/audio/engines/afe_audio_engine.cc b/main/audio/engines/afe_audio_engine.cc
+index 3823d10..ffe1a6a 100644
+--- a/main/audio/engines/afe_audio_engine.cc
++++ b/main/audio/engines/afe_audio_engine.cc
+@@ -219,14 +219,23 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
+         return false;
+     }
+ 
+-    processing_task_ = xTaskCreateStatic(
++    // Like the Opus task, this task uses the FPU and would otherwise be pinned to
++    // whichever core it first runs on. Core 0 is already loaded by audio_input,
++    // so keep the fetch side (VAD and WakeNet) on core 1.
++    // (m5stack/StackChan PR #145, applied locally 2026-12-09)
++#if CONFIG_FREERTOS_UNICORE
++    const BaseType_t processing_task_core = tskNO_AFFINITY;
++#else
++    const BaseType_t processing_task_core = 1;
++#endif
++    processing_task_ = xTaskCreateStaticPinnedToCore(
+         [](void* arg) {
+             auto* engine = static_cast<AfeAudioEngine*>(arg);
+             engine->ProcessingTask();
+             vTaskDelete(nullptr);
+         },
+         "audio_afe", kProcessingTaskStackSize, this, 3, processing_task_stack_,
+-        processing_task_buffer_);
++        processing_task_buffer_, processing_task_core);
+     if (processing_task_ == nullptr) {
+         ESP_LOGE(TAG, "Failed to create AFE processing task, internal free=%u largest=%u",
+                  heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+diff --git a/main/protocols/mqtt_protocol.cc b/main/protocols/mqtt_protocol.cc
+index 75c4209..b0be360 100644
+--- a/main/protocols/mqtt_protocol.cc
++++ b/main/protocols/mqtt_protocol.cc
+@@ -329,6 +329,7 @@ bool MqttProtocol::OpenAudioChannel() {
+             return;
+         }
+ 
++        uint32_t sequence_gap = 0;
+         {
+             std::lock_guard<std::mutex> lock(channel_mutex_);
+             if (sequence <= remote_sequence_) {
+@@ -339,6 +340,7 @@ bool MqttProtocol::OpenAudioChannel() {
+             if (sequence != remote_sequence_ + 1) {
+                 ESP_LOGW(TAG, "Received audio packet with wrong sequence: %lu, expected: %lu",
+                          sequence, remote_sequence_ + 1);
++                sequence_gap = sequence - remote_sequence_ - 1;
+             }
+         }
+ 
+@@ -355,15 +357,38 @@ bool MqttProtocol::OpenAudioChannel() {
+             ESP_LOGE(TAG, "Failed to decrypt audio data");
+             return;
+         }
++        uint32_t prev_timestamp = 0;
++        bool had_prev           = false;
+         {
+             std::lock_guard<std::mutex> lock(channel_mutex_);
+             if (sequence <= remote_sequence_) {
+                 return;
+             }
+-            remote_sequence_ = sequence;
++            had_prev          = remote_sequence_ != 0;
++            prev_timestamp    = remote_timestamp_;
++            remote_sequence_  = sequence;
++            remote_timestamp_ = timestamp;
+         }
+         last_incoming_time_ = std::chrono::steady_clock::now();
+         if (on_incoming_audio_ != nullptr) {
++            // Packet-loss concealment markers (local change 2026-12-09):
++            // for a sequence gap, emit empty-payload packets first; the
++            // audio service decodes them as PLC frames so playback keeps
++            // its cadence instead of jumping to the next real frame.
++            if (sequence_gap > 0 && had_prev) {
++                const uint32_t frame_samples =
++                    static_cast<uint32_t>(server_sample_rate_ / 1000 * server_frame_duration_);
++                const uint32_t markers = sequence_gap > 8 ? 8 : sequence_gap;
++                ESP_LOGI(TAG, "plc markers: %lu (gap %lu)", static_cast<unsigned long>(markers),
++                         static_cast<unsigned long>(sequence_gap));
++                for (uint32_t i = 0; i < markers; ++i) {
++                    auto marker = std::make_unique<AudioStreamPacket>();
++                    marker->sample_rate    = server_sample_rate_;
++                    marker->frame_duration = server_frame_duration_;
++                    marker->timestamp      = prev_timestamp + frame_samples * (i + 1);
++                    on_incoming_audio_(std::move(marker));
++                }
++            }
+             on_incoming_audio_(std::move(packet));
+         }
+     });
+@@ -498,6 +523,7 @@ void MqttProtocol::ParseServerHello(const cJSON* root) {
+         aes_nonce_ = std::move(aes_nonce);
+         local_sequence_ = 0;
+         remote_sequence_ = 0;
++        remote_timestamp_ = 0;
+     }
+     xEventGroupSetBits(event_group_handle_, MQTT_PROTOCOL_SERVER_HELLO_EVENT);
+ }
+diff --git a/main/protocols/mqtt_protocol.h b/main/protocols/mqtt_protocol.h
+index 960e14b..2d48fb3 100644
+--- a/main/protocols/mqtt_protocol.h
++++ b/main/protocols/mqtt_protocol.h
+@@ -56,6 +56,7 @@ private:
+     int udp_port_;
+     uint32_t local_sequence_;
+     uint32_t remote_sequence_;
++    uint32_t remote_timestamp_ = 0;  // last accepted audio timestamp (PLC markers)
+     esp_timer_handle_t reconnect_timer_;
+ 
+     bool StartMqttClient(bool report_error=false);
